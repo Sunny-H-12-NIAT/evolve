@@ -191,8 +191,7 @@ $('demo-reset').addEventListener('click', event => perform(event.currentTarget, 
 }));
 
 const app = await api('/app');
-const browserLang = navigator.language.slice(0, 2);
-if (Object.hasOwn(locale, browserLang)) lang = browserLang;
+lang = app.lang;
 document.documentElement.lang = lang;
 t = localize(await api('/i18n/' + lang));
 document.title = t('guardian_title') + ' · ' + t('brand');

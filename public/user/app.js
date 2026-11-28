@@ -35,13 +35,14 @@ function show(heading, detail, announce = false, mode = '') {
   $('voice-heading').textContent = heading;
   $('voice-detail').textContent = detail;
   surface.dataset.mode = mode;
+  $('voice-phase').hidden = mode !== 'speaking';
   if (announce) $('voice-live').textContent = detail;
 }
 
 async function report(detail) {
-  show(t('state_IDLE'), detail, true);
+  show(t('state_IDLE'), detail, true, 'speaking');
   vibrate('error');
-  await speak({ text: detail, lang });
+  await playReply({ text: detail, lang });
 }
 
 async function present(result, playAudio) {
@@ -49,11 +50,20 @@ async function present(result, playAudio) {
   voiceState = result.state;
   lastResult = result;
   await setLanguage(result.lang);
-  show(result.ui.headline, result.ui.detail, true);
+  show(result.ui.headline, result.ui.detail, true, 'speaking');
   cancel.hidden = !pendingStates.includes(voiceState);
   if (voiceState === 'DONE') vibrate('success');
   else if (voiceState === 'CANCELLED' || voiceState === 'LOCKED') vibrate('error');
-  await speak({ text: result.speakText, audio: result.speakAudio, lang, playAudio });
+  await playReply({ text: result.speakText, audio: result.speakAudio, lang, playAudio });
+}
+
+async function playReply(reply) {
+  try {
+    await speak(reply);
+  } finally {
+    surface.dataset.mode = '';
+    $('voice-phase').hidden = true;
+  }
 }
 
 function sendTurn(field, value) {

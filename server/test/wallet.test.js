@@ -79,4 +79,5 @@ test('guardian edits payees and limits and can restore a frozen wallet', async t
     assert.equal((await response.json()).frozen, frozen);
   }
   assert.equal((await (await request('/wallet', { headers: { Cookie: cookie } })).json()).preferredLanguage, 'hi');
+  assert.equal((await (await request('/guardian/demo-reset', post({}, cookie))).json()).preferredLanguage, 'en');
 });

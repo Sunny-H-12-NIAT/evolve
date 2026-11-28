@@ -113,6 +113,7 @@
   "text_mode_hint": "Open text rehearsal to try a voice turn by typing.",
   "working": "Working on your request",
   "listening": "Listening…",
+  "speaking": "Speaking…",
   "listening_prompt": "Speak when you are ready.",
   "microphone_unavailable": "The microphone is unavailable. Allow microphone access and try again.",
   "microphone_secure": "Open this page on localhost or HTTPS to use the microphone.",

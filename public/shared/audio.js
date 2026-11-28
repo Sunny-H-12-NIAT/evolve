@@ -1,22 +1,12 @@
 import { encodeWav, sampleRate } from './wav.js';
+import { createTurnCapture, maxTurnSeconds } from './turn-capture.js';
 
-const maxSeconds = 8;
-const silenceSeconds = 1.2;
-const minimumSeconds = 0.4;
-const voiceThreshold = .014;
-
-async function resample(context, chunks, length) {
+async function resample(context, samples) {
   const rate = context.sampleRate;
-  const input = context.createBuffer(1, length, rate);
-  const target = input.getChannelData(0);
-  let offset = 0;
-  for (const chunk of chunks) {
-    const count = Math.min(chunk.length, length - offset);
-    target.set(chunk.subarray(0, count), offset);
-    offset += count;
-  }
+  const input = context.createBuffer(1, samples.length, rate);
+  input.getChannelData(0).set(samples);
 
-  const offline = new OfflineAudioContext(1, Math.round(length * sampleRate / rate), sampleRate);
+  const offline = new OfflineAudioContext(1, Math.round(samples.length * sampleRate / rate), sampleRate);
   const source = offline.createBufferSource();
   source.buffer = input;
   source.connect(offline.destination);
@@ -26,16 +16,12 @@ async function resample(context, chunks, length) {
 }
 
 function capture(context, source) {
-  const inputRate = context.sampleRate;
-  const limit = inputRate * maxSeconds;
+  const turn = createTurnCapture(context.sampleRate);
   const recorder = new AudioWorkletNode(context, 'evolve-capture', { channelCount: 1, channelCountMode: 'explicit' });
   const muted = context.createGain();
   muted.gain.value = 0;
 
   return new Promise((resolve, reject) => {
-    const chunks = [];
-    let length = 0;
-    let voiceEnd = null;
     let finished = false;
 
     function stop(error) {
@@ -46,20 +32,15 @@ function capture(context, source) {
       recorder.disconnect();
       muted.disconnect();
       recorder.port.close();
-      if (error) reject(error);
-      else if (voiceEnd === null || length < inputRate * minimumSeconds) resolve(null);
-      else resolve(resample(context, chunks, Math.min(length, limit)));
+      if (error) return reject(error);
+      const samples = turn.finish();
+      resolve(samples ? resample(context, samples) : null);
     }
 
-    const deadline = setTimeout(() => stop(), maxSeconds * 1000 + 120);
+    const deadline = setTimeout(() => stop(), maxTurnSeconds * 1000 + 120);
     recorder.onprocessorerror = () => stop(new Error('Audio worklet failed'));
     recorder.port.onmessage = ({ data: chunk }) => {
-      chunks.push(chunk);
-      length += chunk.length;
-      let squares = 0;
-      for (const sample of chunk) squares += sample * sample;
-      if (Math.sqrt(squares / chunk.length) >= voiceThreshold) voiceEnd = length;
-      if (length >= limit || (voiceEnd !== null && length - voiceEnd >= inputRate * silenceSeconds)) stop();
+      if (turn.push(chunk)) stop();
     };
 
     source.connect(recorder);
@@ -75,10 +56,19 @@ export async function openMicrophone() {
     stream = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
+    const tracks = stream.getAudioTracks();
+    for (const track of tracks) track.enabled = false;
     await context.audioWorklet.addModule('/shared/pcm-worklet.js');
     const source = context.createMediaStreamSource(stream);
     return {
-      record: () => capture(context, source),
+      async record() {
+        for (const track of tracks) track.enabled = true;
+        try {
+          return await capture(context, source);
+        } finally {
+          for (const track of tracks) track.enabled = false;
+        }
+      },
       async playWav(base64) {
         if (context.state !== 'running') throw new Error('Audio context is suspended');
         const data = Uint8Array.from(atob(base64), character => character.charCodeAt(0));

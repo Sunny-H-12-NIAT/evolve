@@ -50,6 +50,7 @@ body.demo .voice-surface { min-height: min(69svh, 650px); }
 }
 .voice-heading { display: block; font-weight: 700; font-size: clamp(2rem, 7.5vw, 6.3rem); letter-spacing: -.06em; line-height: 1.1; margin-top: 9px; overflow-wrap: anywhere; }
 .voice-detail { display: block; font-size: clamp(1.15rem, 2.8vw, 1.65rem); line-height: 1.5; color: var(--muted); max-width: min(64ch, 89vw); overflow-wrap: anywhere; }
+.voice-phase { color: var(--lime); font-weight: 600; }
 .wallet-chip { border: 1px solid var(--line); border-radius: 99px; color: var(--muted); padding: 7px 13px; font-size: .95rem; justify-self: start; }
 .rehearsal { border-top: 1px solid var(--line); background: #183529; padding: 21px max(22px, calc((100% - 720px)/2)) 28px; }
 .rehearsal header, .rehearsal form { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; justify-content: space-between; }

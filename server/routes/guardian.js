@@ -4,7 +4,7 @@ import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { audit } from '../core/audit.js';
 import { languages } from '../core/i18n.js';
-import { demoPayees } from '../seed.js';
+import { defaultWalletLanguage, demoPayees } from '../seed.js';
 import { payees, setFrozen, topUp, walletRow, walletView } from './wallet.js';
 
 const cookieName = 'evolve_guardian';
@@ -133,7 +133,8 @@ export function guardianRouter(db, settings, sendError, events) {
         db.prepare('DELETE FROM payments').run();
         db.prepare('DELETE FROM payees').run();
         db.prepare('DELETE FROM alerts').run();
-        db.prepare("UPDATE wallet SET balance_paise = 300000, per_payment_cap_paise = 500000, daily_limit_paise = 300000, tier1_max_paise = 50000, tier2_max_paise = 200000, frozen = 0, preferred_language = 'te', locked_until = NULL").run();
+        db.prepare('UPDATE wallet SET balance_paise = 300000, per_payment_cap_paise = 500000, daily_limit_paise = 300000, tier1_max_paise = 50000, tier2_max_paise = 200000, frozen = 0, preferred_language = ?, locked_until = NULL')
+          .run(defaultWalletLanguage);
         const insert = db.prepare('INSERT INTO payees (display_name, nicknames_json, mock_id, trusted, created_at) VALUES (?, ?, ?, ?, ?)');
         for (const [name, nicknames, mockId, trusted] of demoPayees) insert.run(name, JSON.stringify(nicknames), mockId, trusted, now);
         db.prepare("INSERT INTO ledger (type, amount_paise, balance_after_paise, created_at) VALUES ('topup', ?, ?, ?)")

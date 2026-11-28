@@ -14,6 +14,7 @@ npm.cmd start
 
 Open http://localhost:3000/guardian/ and sign in with the demo PIN `1234`.
 Open http://localhost:3000/user/?demo=1 to rehearse without a microphone.
+The demo starts in English. A guardian can choose Hindi or Telugu under Spending limits. The voice session can also use the language it detects in an utterance.
 The health check is at http://localhost:3000/api/health. Run `npm.cmd test` to check the project. On macOS or Linux, use `npm` without the `.cmd` suffix.
 
 Real UPI deployment would need a licensed wallet or bank partner.
@@ -23,6 +24,8 @@ Real UPI deployment would need a licensed wallet or bank partner.
 Set `SARVAM_API_KEY` in `.env` and set `STT_PROVIDER=sarvam`. Set `TTS_PROVIDER=sarvam` for Sarvam speech, or keep `browser` for your device’s installed voices. Restart the server and open http://localhost:3000/user/. Tap the large button once and allow microphone access. The page listens again after a reply that calls for another turn.
 
 Evolve sends recorded turns to Sarvam for transcription in this mode. Sarvam synthesis also receives the text of replies when enabled. If synthesis is unavailable, the page uses the browser’s text-to-speech. The spoken text is also visible and announced in a live region.
+
+Evolve takes its turn cues from [RealtimeVoiceChat](https://github.com/KoljaB/RealtimeVoiceChat/tree/e320eef5508921408266a0af9a818f3902a0d86c), which captures short audio frames and tracks when playback starts and stops. Evolve detects pauses locally, uploads one WAV per finished turn, and pauses capture during read-backs and challenges. A completed challenge is still required before the wallet can debit.
 
 ## Demo on a phone
 
