@@ -6,18 +6,21 @@ import { transcribeMock } from '../adapters/stt/mock.js';
 import { transcribeSarvam } from '../adapters/stt/sarvam.js';
 import { speakBrowser } from '../adapters/tts/browser.js';
 import { speakSarvam } from '../adapters/tts/sarvam.js';
-import { createSessionEngine } from '../core/session.js';
 import { matchesPhrase } from '../core/lexicon.js';
 import { wavDuration } from '../core/wav.js';
 
 const sessionSchema = z.strictObject({ sessionId: z.uuid() });
-const turnSchema = z.strictObject({ sessionId: z.uuid().optional(), text: z.string().trim().min(1).max(600).optional() });
+const turnSchema = z.strictObject({
+  sessionId: z.uuid().optional(), text: z.string().trim().min(1).max(600).optional(), quickCooling: z.literal('true').optional(),
+});
+const statusSchema = sessionSchema.extend({
+  previousState: z.enum(['DISAMBIGUATING', 'CONFIRMING', 'AWAITING_BIOMETRIC', 'AWAITING_GUARDIAN', 'COOLING']).optional(),
+});
 
-export function voiceRouter(db, settings, sendError, events, clock, fetchSpeech, speaker) {
+export function voiceRouter(settings, sendError, fetchSpeech, speaker, engine) {
   const r = Router();
-  const engine = createSessionEngine(db, settings, events, clock);
   const upload = multer({ storage: multer.memoryStorage(), limits: {
-    fileSize: 2 * 1024 * 1024, files: 1, fields: 2, fieldSize: 3000, parts: 4,
+    fileSize: 2 * 1024 * 1024, files: 1, fields: 3, fieldSize: 3000, parts: 5,
   } }).single('audio');
 
   const spokenError = (req, res, status, code) => sendError(req, res, status, code, engine.language(req.body?.sessionId));
@@ -40,9 +43,10 @@ export function voiceRouter(db, settings, sendError, events, clock, fetchSpeech,
   }, async (req, res) => {
     const parsed = turnSchema.safeParse(req.body);
     if (!parsed.success || !!parsed.data.text === !!req.file) return spokenError(req, res, 400, 'invalid_request');
-    const { sessionId, text } = parsed.data;
+    const { sessionId, text, quickCooling } = parsed.data;
     const languageHint = engine.language(sessionId);
     if (text && settings.sttProvider !== 'mock') return spokenError(req, res, 400, 'invalid_request');
+    if (quickCooling && (!text || !settings.demoMode)) return spokenError(req, res, 400, 'invalid_request');
     const wavBuffer = req.file?.buffer;
     if (wavBuffer) {
       const length = wavDuration(wavBuffer);
@@ -56,13 +60,21 @@ export function voiceRouter(db, settings, sendError, events, clock, fetchSpeech,
     if (settings.speakerVerifyMode === 'on' && !matchesPhrase(result.text, 'freeze')) {
       verification = wavBuffer ? await speaker.verify(wavBuffer) : 'unavailable';
     }
-    return speak(res, engine.turn(sessionId, result.text, result.lang, verification));
+    return speak(res, engine.turn(sessionId, result.text, result.lang, verification, !!quickCooling));
   });
-  r.get('/status', (req, res) => {
-    const parsed = sessionSchema.safeParse(req.query);
+  r.get('/status', async (req, res) => {
+    const parsed = statusSchema.safeParse(req.query);
     if (!parsed.success) return spokenError(req, res, 400, 'invalid_request');
     const result = engine.status(parsed.data.sessionId);
-    return result ? res.json(result) : spokenError(req, res, 404, 'not_found');
+    if (!result) return spokenError(req, res, 404, 'not_found');
+    if (parsed.data.previousState && parsed.data.previousState !== result.state) return speak(res, result);
+    return res.json(result);
+  });
+  r.post('/biometric-mock', async (req, res) => {
+    const parsed = sessionSchema.safeParse(req.body);
+    if (!parsed.success) return spokenError(req, res, 400, 'invalid_request');
+    const result = engine.biometric(parsed.data.sessionId);
+    return result ? speak(res, result) : spokenError(req, res, 409, 'biometric_not_pending');
   });
   r.post('/cancel', async (req, res) => {
     const parsed = sessionSchema.safeParse(req.body);

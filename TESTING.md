@@ -9,6 +9,8 @@ Run `npm test` from the project folder. In PowerShell on Windows, use `npm.cmd t
 3. Enter the two words shown in the read-back, followed by `yes`. Check the receipt and the guardian balance of ₹2,900.
 4. Type `not me`. The wallet freezes and the guardian sees an alert. Unfreeze it on the guardian page to rehearse again.
 
+For the approval flow, type `pay Suresh 300`, answer the read-back challenge, and press **MOCK BIOMETRIC (prototype)**. In the guardian dashboard, wait for the request under **Pending approvals**. Deny once to check that the balance stays put. Start a fresh request and approve it. During cooling, type `cancel` to stop it or wait for the receipt and updated balance. The rehearsal checkbox applies a 3-second cooldown to new demo payments.
+
 ## Rehearse with sound
 
 1. Configure Sarvam as described in the README. Open the owner page on localhost or HTTPS. Keep the guardian page open in a second tab.
@@ -16,4 +18,17 @@ Run `npm test` from the project folder. In PowerShell on Windows, use `npm.cmd t
 3. After the choice prompt, say “Reddy”. After the read-back, say both challenge words, then “yes” or the confirmation word in the read-back. Listen for the receipt and verify the updated balance on the guardian page.
 4. After the receipt, say “not me”. Check that the guardian page displays the freeze alert.
 
-The automated audio tests use synthetic WAV files and stub Sarvam HTTP responses. To check recognition accuracy and speech on a phone, run the spoken rehearsal with your own key and microphone.
+## 90-second presentation
+
+Before recording the presentation, configure Sarvam and start the local Python speaker service. Open the guardian and owner pages side by side. Keep a second person ready to speak from the owner page.
+
+| Time | What to show |
+| --- | --- |
+| 0–12 s | The guardian signs in, tops up the mock wallet, and shows Nikhil Reddy as trusted and Suresh as untrusted. |
+| 12–26 s | Show voice enrollment as the guardian completes the last sample or saves the prepared samples. To show every prompt, start the enrollment before the presentation. |
+| 26–49 s | The owner says “Nikhil ki 100 rupees kottu”, chooses Reddy, then confirms with both spoken challenge words. Show the receipt and updated balance. |
+| 49–56 s | A second person repeats the payment command. Wait for the spoken voice rejection and show that the balance stays unchanged. |
+| 56–82 s | The owner pays Suresh ₹300, answers the challenge, and presses the mock biometric button. The guardian approves. Let cooling finish and listen for the receipt. |
+| 82–90 s | The owner says “not me”. Show the guardian freeze alert. |
+
+The automated audio tests use synthetic WAV files and stub Sarvam HTTP responses. Run the spoken presentation with your own key and microphone to check recognition, playback, and timing on the day.

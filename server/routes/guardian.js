@@ -15,6 +15,7 @@ const rupees = z.number().int().min(1).max(100000);
 const topUpSchema = z.strictObject({ rupees });
 const freezeSchema = z.strictObject({ frozen: z.boolean() });
 const emptySchema = z.strictObject({});
+const decisionSchema = z.strictObject({ decision: z.enum(['approve', 'deny']) });
 const payeeSchema = z.strictObject({
   name: z.string().trim().min(1).max(80), nicknames: z.array(z.string().trim().min(1).max(80)).max(16),
   trusted: z.boolean(), mock_id: z.string().trim().min(1).max(100),
@@ -35,7 +36,7 @@ function equal(left, right) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export function guardianRouter(db, settings, sendError, events, speaker) {
+export function guardianRouter(db, settings, sendError, events, speaker, voice) {
   const r = Router();
   const requireAuth = (req, res, next) => {
     const raw = (req.headers.cookie ?? '').split('; ').find(item => item.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
@@ -122,6 +123,13 @@ export function guardianRouter(db, settings, sendError, events, speaker) {
     alerts: db.prepare('SELECT * FROM alerts ORDER BY id DESC LIMIT 50').all(),
   }));
   r.get('/guardian/events', (_req, res) => events.subscribe(res));
+  r.get('/guardian/approvals', (_req, res) => res.json(voice.approvals()));
+  r.post('/guardian/approvals/:id', body(decisionSchema, ({ decision }, req, res) => {
+    const id = idSchema.safeParse(req.params.id);
+    if (!id.success) return sendError(req, res, 400, 'invalid_request');
+    if (!voice.approve(id.data, decision)) return sendError(req, res, 409, 'approval_inactive');
+    return res.json({ ok: true });
+  }));
 
   if (settings.demoMode) {
     r.post('/guardian/demo-reset', body(emptySchema, (_data, _req, res) => {

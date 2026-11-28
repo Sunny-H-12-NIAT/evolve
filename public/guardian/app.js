@@ -109,13 +109,38 @@ async function refreshActivity() {
   $('alerts').replaceChildren(...(alerts.length ? alerts.slice(0, 10).map(item => row(t(item.message), item.created_at)) : [row(t('no_alerts'))]));
 }
 
+async function refreshApprovals() {
+  const list = await request('/guardian/approvals', undefined, 'GET');
+  $('approvals').replaceChildren(...(list.length ? list.map(approval => {
+    const label = t('approval_item', { amount: rupees(approval.amountPaise, lang), payee: approval.payeeName });
+    const item = row(label, approval.requestedAt);
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    for (const decision of ['approve', 'deny']) {
+      actions.append(button(decision, async () => {
+        try {
+          await request('/guardian/approvals/' + approval.id, { decision });
+          notice(t('saved'));
+        } finally {
+          await Promise.all([refreshApprovals(), refreshActivity()]);
+        }
+      }, label));
+    }
+    item.append(actions);
+    return item;
+  }) : [row(t('no_approvals'))]));
+}
+
 async function loadDashboard() {
   renderWallet(await request('/wallet', undefined, 'GET'));
   $('login').hidden = true;
   $('dashboard').hidden = false;
-  await Promise.all([refreshPayees(), refreshActivity()]);
+  await Promise.all([refreshPayees(), refreshActivity(), refreshApprovals()]);
   if (events) return;
   events = new EventSource('/api/guardian/events');
+  for (const event of ['open', 'approval_needed', 'approval_changed']) {
+    events.addEventListener(event, () => refreshApprovals().catch(error => notice(error.speakText || t('unexpected'), true)));
+  }
   for (const event of ['wallet_frozen', 'payment_executed', 'alert']) {
     events.addEventListener(event, () => {
       Promise.all([request('/wallet', undefined, 'GET').then(renderWallet), refreshActivity()]).catch(error => notice(error.speakText || t('unexpected'), true));
@@ -186,7 +211,7 @@ $('freeze').addEventListener('click', event => perform(event.currentTarget, asyn
 $('demo-reset').addEventListener('click', event => perform(event.currentTarget, async () => {
   renderWallet(await request('/guardian/demo-reset', {}));
   editPayee(null);
-  await Promise.all([refreshPayees(), refreshActivity()]);
+  await Promise.all([refreshPayees(), refreshActivity(), refreshApprovals()]);
   notice(t('wallet_reset'));
 }));
 

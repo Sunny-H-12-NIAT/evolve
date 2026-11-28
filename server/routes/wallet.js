@@ -54,12 +54,19 @@ export function executePayment(db, id, now = Date.now(), expectedMockId) {
     const ledger = db.prepare("SELECT balance_after_paise FROM ledger WHERE payment_id = ? AND type = 'debit'").get(id);
     if (payment.status === 'executed') return { status: 'executed', payment, balancePaise: ledger.balance_after_paise };
     const readyForTierOne = payment.tier === 1 && payment.status === 'awaiting_confirm';
-    if (!readyForTierOne) return { status: payment.status, reason: payment.failure_reason };
+    const readyForTierTwo = payment.tier === 2 && payment.status === 'awaiting_biometric';
+    const readyForTierThree = payment.tier === 3 && payment.status === 'cooling' && db.prepare(`
+      SELECT 1 FROM approvals JOIN sessions USING (payment_id)
+      WHERE payment_id = ? AND approvals.status = 'approved' AND sessions.state = 'COOLING' AND sessions.step_expires_at <= ?
+    `).get(id, now);
+    if (!readyForTierOne && !readyForTierTwo && !readyForTierThree) return { status: payment.status, reason: payment.failure_reason };
     const wallet = walletRow(db);
     const payee = db.prepare('SELECT trusted, display_name, mock_id FROM payees WHERE id = ? AND deleted_at IS NULL').get(payment.payee_id);
     const decision = evaluate({ amountPaise: payment.amount_paise, payee, wallet, dailyTotalPaiseTodayIST: dailyTotal(db, now) });
-    const identityChanged = payee?.display_name !== payment.payee_name || (expectedMockId !== undefined && payee?.mock_id !== expectedMockId);
-    const reason = decision.denyReason ?? (decision.tier > payment.tier || identityChanged ? 'policy_changed' : null);
+    const identityChanged = payment.payee_id !== null && (payee?.display_name !== payment.payee_name ||
+      (expectedMockId !== undefined && payee?.mock_id !== expectedMockId));
+    const reason = decision.denyReason ?? (wallet.locked_until > now ? 'speaker_locked' : null)
+      ?? (decision.tier > payment.tier || identityChanged ? 'policy_changed' : null);
     if (reason) {
       db.prepare("UPDATE payments SET status = 'denied', failure_reason = ?, updated_at = ? WHERE id = ?").run(reason, now, id);
       audit(db, 'system', 'payment_denied', { id, reason }, now);

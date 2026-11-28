@@ -10,12 +10,15 @@ import { createEvents } from './routes/events.js';
 import { guardianRouter } from './routes/guardian.js';
 import { voiceRouter } from './routes/voice.js';
 import { createSpeakerClient } from './adapters/speaker/client.js';
+import { createSessionEngine } from './core/session.js';
 
 export function createApp({ settings = config, db = openDb(), now = Date.now, fetchSpeech = fetch, fetchSpeaker = fetch } = {}) {
   initializeWallet(db, settings);
   const app = express();
   const events = createEvents();
   const speaker = createSpeakerClient(settings, fetchSpeaker);
+  const voice = createSessionEngine(db, settings, events, now);
+  app.locals.settleVoicePayments = voice.sweep;
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
   app.use(helmet({ contentSecurityPolicy: { directives: {
@@ -40,8 +43,8 @@ export function createApp({ settings = config, db = openDb(), now = Date.now, fe
     const lang = db.prepare('SELECT preferred_language FROM wallet WHERE id = 1').pluck().get();
     res.json({ lang, demo: settings.demoMode, stt: settings.sttProvider });
   });
-  app.use('/api', guardianRouter(db, settings, sendError, events, speaker));
-  app.use('/api/voice', voiceRouter(db, settings, sendError, events, now, fetchSpeech, speaker));
+  app.use('/api', guardianRouter(db, settings, sendError, events, speaker, voice));
+  app.use('/api/voice', voiceRouter(settings, sendError, fetchSpeech, speaker, voice));
   app.get('/', (_req, res) => res.redirect('/user/'));
   app.use(express.static(fileURLToPath(new URL('../public/', import.meta.url))));
   app.use((req, res) => sendError(req, res, 404, 'not_found'));
@@ -60,5 +63,9 @@ export function sendError(req, res, status, code, preferredLanguage) {
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  createApp().listen(config.port, () => console.log('Evolve listening on http://localhost:' + config.port));
+  const app = createApp();
+  app.locals.settleVoicePayments();
+  const timer = setInterval(app.locals.settleVoicePayments, 1000).unref();
+  const server = app.listen(config.port, () => console.log('Evolve listening on http://localhost:' + config.port));
+  server.once('close', () => clearInterval(timer));
 }

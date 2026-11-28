@@ -20,6 +20,7 @@
       </span>
       <span class="wallet-chip" data-i18n="mock_wallet"></span>
     </button>
+    <button id="biometric" class="biometric" type="button" data-i18n="biometric_button" hidden></button>
     <p id="voice-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
     <section id="rehearsal" class="rehearsal" hidden>
       <header><h1 data-i18n="rehearsal"></h1><a href="/guardian/" data-i18n="guardian_nav"></a></header>
@@ -29,6 +30,7 @@
         <input id="command" name="command" maxlength="600" data-i18n-placeholder="typed_command" autocomplete="off" required>
         <button id="submit-turn" data-i18n="send_command"></button>
       </form>
+      <label class="quick-cooling"><input id="quick-cooling" type="checkbox"><span data-i18n="quick_cooling"></span></label>
       <button id="cancel-turn" type="button" class="cancel" data-i18n="cancel" hidden></button>
     </section>
   </main>

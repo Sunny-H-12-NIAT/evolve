@@ -37,9 +37,9 @@ ngrok http 3000
 
 On the phone, open the HTTPS URL returned by ngrok and append `/user/`. Use `/guardian/` on the same host for guardian controls. Stop the tunnel when the demo ends.
 
-## Current checkpoint
+## Payment checks
 
-M4 supports tier 1 payments and speaker verification. The mock biometric step, guardian approval, and cooling are scheduled for M5. The wallet refuses to execute payments that require those steps at this checkpoint.
+All payments require a spoken read-back and a two-word confirmation. Higher amounts can require the mock biometric button. New or untrusted payees and tier 3 amounts also require guardian approval and a cooling period. The guardian can deny or freeze a payment before the wallet debits. The owner can say “cancel” during cooling or “not me” to freeze the wallet.
 
 ## Enroll and verify a voice
 
@@ -59,7 +59,7 @@ In the Node terminal, set `STT_PROVIDER=sarvam` and `SPEAKER_VERIFY_MODE=on` in 
 | Variable | Purpose |
 | --- | --- |
 | `PORT` | HTTP port, 3000 by default. |
-| `DEMO_MODE` | Seed the mock wallet and enable rehearsal controls. The cooling default is 10 seconds in demo mode. |
+| `DEMO_MODE` | Seed the mock wallet and enable rehearsal controls. Cooling takes 10 seconds in demo mode, or 3 seconds for new payments when the owner enables the option in text rehearsal. |
 | `GUARDIAN_PIN`, `SESSION_SECRET` | Guardian login and cookie signing. The example secret generates a fresh key per server start. Use a private value of at least eight characters for persistent sign-ins. |
 | `STT_PROVIDER`, `TTS_PROVIDER` | Select `mock` or `sarvam` for recognition and `browser` or `sarvam` for speech synthesis. |
 | `SARVAM_API_KEY`, `SARVAM_STT_MODEL`, `SARVAM_TTS_MODEL`, `SARVAM_TTS_SPEAKER` | Server-side credential and model settings. |

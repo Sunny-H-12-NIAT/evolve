@@ -1,10 +1,10 @@
 export const locale = { en: 'en-IN', hi: 'hi-IN', te: 'te-IN' };
 
-export async function api(path, { method = 'GET', data, lang = 'en' } = {}) {
+export async function api(path, { method = 'GET', data, lang = 'en', signal } = {}) {
   const headers = { 'Accept-Language': locale[lang] };
   if (data !== undefined && !(data instanceof FormData)) headers['Content-Type'] = 'application/json';
   const response = await fetch('/api' + path, {
-    method, headers, body: headers['Content-Type'] ? JSON.stringify(data) : data,
+    method, headers, signal, body: headers['Content-Type'] ? JSON.stringify(data) : data,
   });
   if (response.status === 204) return null;
   const body = await response.json();

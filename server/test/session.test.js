@@ -10,7 +10,8 @@ async function fixture(t, overrides = {}, providers = {}) {
   const db = openDb(':memory:');
   let now = Date.now();
   const settings = { ...config, demoMode: true, sttProvider: 'mock', ttsProvider: 'browser', speakerVerifyMode: 'mock', stepTimeoutSeconds: 30, ...overrides };
-  const server = createApp({ db, settings, now: () => now, ...providers }).listen(0, '127.0.0.1');
+  const app = createApp({ db, settings, now: () => now, ...providers });
+  const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(async () => {
     await new Promise(resolve => server.close(resolve));
@@ -28,7 +29,7 @@ async function fixture(t, overrides = {}, providers = {}) {
   }
   const words = id => JSON.parse(db.prepare('SELECT challenge_json FROM sessions WHERE id = ?').pluck().get(id)).words.join(' ');
   const balance = () => db.prepare('SELECT balance_paise FROM wallet').pluck().get();
-  return { db, turn, words, balance, host, tick: ms => { now += ms; } };
+  return { db, turn, words, balance, host, app, tick: ms => { now += ms; } };
 }
 
 test('live mode verifies each audio reply, locks across sessions, and skips verification for freeze', async t => {
@@ -152,15 +153,96 @@ test('not me freezes for any voice, interrupts the pending payment, and raises a
   assert.equal(balance(), 300000);
 });
 
-test('owner cannot bypass missing guardian and biometric steps', async t => {
-  const { turn, words, balance } = await fixture(t);
-  for (const command of ['pay Asha 100', 'pay Ramu 600']) {
-    const start = await turn(command);
-    assert.equal(start.state, 'CONFIRMING');
-    const reply = await turn(words(start.sessionId) + ' yes', start.sessionId);
-    assert.equal(reply.state, 'CANCELLED');
-  }
-  assert.equal(balance(), 300000);
+const json = (host, path, data, cookie) => fetch(host + '/api' + path, {
+  method: 'POST', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+  body: JSON.stringify(data),
+});
+
+async function authorizeGuardian(host) {
+  const response = await json(host, '/guardian/login', { pin: '1234' });
+  assert.equal(response.status, 200);
+  return response.headers.get('set-cookie').split(';')[0];
+}
+
+async function confirmPayment(f, text) {
+  const started = await f.turn(text);
+  assert.equal(started.state, 'CONFIRMING');
+  return f.turn(f.words(started.sessionId) + ' yes', started.sessionId);
+}
+
+async function guardianFlow(f, text) {
+  const confirmation = await confirmPayment(f, text);
+  assert.equal(confirmation.state, 'AWAITING_BIOMETRIC');
+  const { sessionId } = confirmation;
+  const next = await json(f.host, '/voice/biometric-mock', { sessionId });
+  assert.equal((await next.json()).state, 'AWAITING_GUARDIAN');
+  const cookie = await authorizeGuardian(f.host);
+  const response = await fetch(f.host + '/api/guardian/approvals', { headers: { Cookie: cookie } });
+  const approvals = await response.json();
+  assert.equal(approvals.length, 1);
+  return {
+    sessionId, cookie, approval: approvals[0],
+    decide: decision => json(f.host, '/guardian/approvals/' + approvals[0].id, { decision }, cookie),
+    status: async () => (await fetch(f.host + '/api/voice/status?sessionId=' + sessionId)).json(),
+  };
+}
+
+test('tier two cannot bypass the challenge and executes only after mock biometrics', async t => {
+  const f = await fixture(t);
+  const start = await f.turn('pay Ramu 600');
+  const mock = () => json(f.host, '/voice/biometric-mock', { sessionId: start.sessionId });
+  assert.equal((await mock()).status, 409);
+  const reply = await f.turn(f.words(start.sessionId) + ' yes', start.sessionId);
+  assert.equal(reply.state, 'AWAITING_BIOMETRIC');
+  assert.equal(reply.ui.showBiometricButton, true);
+  assert.equal(f.balance(), 300000);
+  assert.equal((await (await mock()).json()).state, 'DONE');
+  assert.equal((await mock()).status, 409);
+  assert.equal(f.balance(), 240000);
+});
+
+test('a new payee requires guardian approval, and cooling settles once without a client poll', async t => {
+  const f = await fixture(t, { coolingSeconds: 10 });
+  const approval = await guardianFlow(f, 'pay Asha 100');
+  assert.equal(approval.approval.payeeName, 'asha');
+  assert.equal(approval.approval.amountPaise, 10000);
+  assert.equal((await approval.decide('approve')).status, 200);
+  assert.equal((await approval.decide('approve')).status, 409);
+  assert.equal((await approval.status()).state, 'COOLING');
+  f.tick(9_999);
+  f.app.locals.settleVoicePayments();
+  assert.equal(f.balance(), 300000);
+  f.tick(1);
+  f.app.locals.settleVoicePayments();
+  assert.equal(f.balance(), 290000);
+  assert.equal((await approval.status()).state, 'DONE');
+  f.app.locals.settleVoicePayments();
+  assert.equal(f.db.prepare("SELECT count(*) FROM ledger WHERE type = 'debit'").pluck().get(), 1);
+});
+
+test('guardian denial and a spoken cancellation during cooling both prevent debit', async t => {
+  const f = await fixture(t);
+  const denied = await guardianFlow(f, 'pay Suresh 300');
+  assert.equal((await denied.decide('deny')).status, 200);
+  assert.equal((await denied.status()).state, 'CANCELLED');
+  const cancelled = await guardianFlow(f, 'pay Suresh 300');
+  await cancelled.decide('approve');
+  assert.equal((await f.turn('cancel', cancelled.sessionId)).state, 'CANCELLED');
+  f.tick(11_000);
+  f.app.locals.settleVoicePayments();
+  assert.equal(f.balance(), 300000);
+});
+
+test('a guardian freeze during cooling is rechecked before settlement', async t => {
+  const f = await fixture(t);
+  const pending = await guardianFlow(f, 'pay Suresh 300');
+  await pending.decide('approve');
+  await json(f.host, '/guardian/freeze', { frozen: true }, pending.cookie);
+  f.tick(11_000);
+  f.app.locals.settleVoicePayments();
+  assert.equal((await pending.status()).state, 'CANCELLED');
+  assert.equal(f.db.prepare('SELECT failure_reason FROM payments').pluck().get(), 'wallet_frozen');
+  assert.equal(f.balance(), 300000);
 });
 
 test('speaker on blocks payments before enrollment is available, while balance and freeze work', async t => {

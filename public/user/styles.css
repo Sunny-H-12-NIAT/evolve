@@ -25,6 +25,12 @@ button { cursor: pointer; }
 .voice-surface:focus-visible { outline-offset: -7px; }
 .voice-surface:disabled { cursor: wait; }
 body.demo .voice-surface { min-height: min(69svh, 650px); }
+body.mock-biometric .voice-surface { min-height: 50svh; grid-template-rows: auto 1fr auto; }
+.biometric {
+  min-height: 50svh; flex: 0 0 auto; border: 0; padding: 20px;
+  background: var(--lime); color: #102a22; font-size: clamp(1.5rem, 5vw, 3rem); font-weight: 700;
+}
+.biometric:focus-visible { outline: 4px solid #102a22; outline-offset: -8px; }
 .brand-lockup { text-align: left; display: flex; flex-direction: column; gap: 2px; justify-self: start; }
 .brand-lockup strong { font-size: clamp(1.65rem, 3vw, 2.4rem); letter-spacing: -.05em; line-height: 1.08; }
 .brand-lockup span { color: var(--muted); font-size: 1rem; }
@@ -62,5 +68,7 @@ body.demo .voice-surface { min-height: min(69svh, 650px); }
 .rehearsal input::placeholder { color: var(--muted); }
 .rehearsal button { background: var(--lime); color: #102a22; font-weight: 700; }
 .rehearsal .cancel { margin-top: 9px; color: white; background: transparent; }
+.quick-cooling { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 8px; }
+.quick-cooling input { flex: 0 0 20px; width: 20px; min-height: auto; accent-color: var(--lime); }
 button:disabled, input:disabled { opacity: .75; }
 .sr-only { width: 1px; height: 1px; position: absolute; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
