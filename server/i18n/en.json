@@ -1,0 +1,8 @@
+{
+  "brand": "Evolve",
+  "tagline": "Money that listens.",
+  "invalid_request": "Please check what you entered and try again.",
+  "unexpected": "Something went wrong. Please try again.",
+  "rate_limited": "Too many attempts. Please wait and try again.",
+  "not_found": "This page could not be found."
+}
