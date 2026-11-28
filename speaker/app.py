@@ -113,6 +113,7 @@ async def lifespan(app):
     torch.set_num_threads(2)
     model = EncoderClassifier.from_hparams(
         source=str(MODEL_DIR), savedir=str(MODEL_DIR), local_strategy=LocalStrategy.COPY,
+        overrides={"pretrained_path": str(MODEL_DIR)},
         run_opts={"device": "cpu"},
     )
     app.state.speaker = SpeakerService(model)
