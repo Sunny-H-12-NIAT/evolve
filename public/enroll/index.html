@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title></title>
+  <link rel="stylesheet" href="/guardian/styles.css">
+  <script type="module" src="/enroll/app.js"></script>
+</head>
+<body hidden>
+  <header class="masthead">
+    <div class="frame mast-inner">
+      <a class="wordmark" href="/guardian/" data-i18n="brand"></a>
+      <a href="/guardian/" data-i18n="guardian_nav"></a>
+    </div>
+  </header>
+  <main class="frame">
+    <h1 data-i18n="enroll_title"></h1>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <section class="panel" id="enrollment" hidden>
+      <p data-i18n="enroll_intro"></p>
+      <br>
+      <p id="progress" role="status"></p>
+      <h2 id="phrase"></h2>
+      <br>
+      <div class="actions">
+        <button id="record" type="button" data-i18n="enroll_record"></button>
+        <button id="hear" type="button" class="quiet" data-i18n="enroll_hear"></button>
+        <button id="finish" type="button" class="quiet" data-i18n="enroll_finish"></button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

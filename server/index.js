@@ -9,11 +9,13 @@ import { dictionaries, languages, translate } from './core/i18n.js';
 import { createEvents } from './routes/events.js';
 import { guardianRouter } from './routes/guardian.js';
 import { voiceRouter } from './routes/voice.js';
+import { createSpeakerClient } from './adapters/speaker/client.js';
 
-export function createApp({ settings = config, db = openDb(), now = Date.now, fetchSpeech = fetch } = {}) {
+export function createApp({ settings = config, db = openDb(), now = Date.now, fetchSpeech = fetch, fetchSpeaker = fetch } = {}) {
   initializeWallet(db, settings);
   const app = express();
   const events = createEvents();
+  const speaker = createSpeakerClient(settings, fetchSpeaker);
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
   app.use(helmet({ contentSecurityPolicy: { directives: {
@@ -38,8 +40,8 @@ export function createApp({ settings = config, db = openDb(), now = Date.now, fe
     const lang = db.prepare('SELECT preferred_language FROM wallet WHERE id = 1').pluck().get();
     res.json({ lang, demo: settings.demoMode, stt: settings.sttProvider });
   });
-  app.use('/api', guardianRouter(db, settings, sendError, events));
-  app.use('/api/voice', voiceRouter(db, settings, sendError, events, now, fetchSpeech));
+  app.use('/api', guardianRouter(db, settings, sendError, events, speaker));
+  app.use('/api/voice', voiceRouter(db, settings, sendError, events, now, fetchSpeech, speaker));
   app.get('/', (_req, res) => res.redirect('/user/'));
   app.use(express.static(fileURLToPath(new URL('../public/', import.meta.url))));
   app.use((req, res) => sendError(req, res, 404, 'not_found'));

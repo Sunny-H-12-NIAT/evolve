@@ -7,12 +7,13 @@ import { transcribeSarvam } from '../adapters/stt/sarvam.js';
 import { speakBrowser } from '../adapters/tts/browser.js';
 import { speakSarvam } from '../adapters/tts/sarvam.js';
 import { createSessionEngine } from '../core/session.js';
+import { matchesPhrase } from '../core/lexicon.js';
 import { wavDuration } from '../core/wav.js';
 
 const sessionSchema = z.strictObject({ sessionId: z.uuid() });
 const turnSchema = z.strictObject({ sessionId: z.uuid().optional(), text: z.string().trim().min(1).max(600).optional() });
 
-export function voiceRouter(db, settings, sendError, events, clock, fetchSpeech) {
+export function voiceRouter(db, settings, sendError, events, clock, fetchSpeech, speaker) {
   const r = Router();
   const engine = createSessionEngine(db, settings, events, clock);
   const upload = multer({ storage: multer.memoryStorage(), limits: {
@@ -51,7 +52,11 @@ export function voiceRouter(db, settings, sendError, events, clock, fetchSpeech)
       ? await transcribeSarvam({ wavBuffer, languageHint }, settings, fetchSpeech)
       : await transcribeMock({ text, languageHint });
     if (!result?.text) return spokenError(req, res, 503, 'could_not_hear');
-    return speak(res, engine.turn(sessionId, result.text, result.lang));
+    let verification = 'accepted';
+    if (settings.speakerVerifyMode === 'on' && !matchesPhrase(result.text, 'freeze')) {
+      verification = wavBuffer ? await speaker.verify(wavBuffer) : 'unavailable';
+    }
+    return speak(res, engine.turn(sessionId, result.text, result.lang, verification));
   });
   r.get('/status', (req, res) => {
     const parsed = sessionSchema.safeParse(req.query);

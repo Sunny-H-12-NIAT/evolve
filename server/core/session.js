@@ -5,6 +5,7 @@ import { locale, translate } from './i18n.js';
 import { matchesPhrase } from './lexicon.js';
 import { choosePayee, resolvePayee } from './parser.js';
 import { evaluate } from './policy.js';
+import { checkSpeaker } from './speaker-gate.js';
 import { parseIntent } from '../adapters/llm/index.js';
 import { dailyTotal, executePayment, payees, setFrozen, walletRow } from '../routes/wallet.js';
 
@@ -122,7 +123,7 @@ export function createSessionEngine(db, settings, events, clock = Date.now) {
     }, true);
   }
 
-  const process = db.transaction((sessionId, transcript, recognizedLang, emitted) => {
+  const process = db.transaction((sessionId, transcript, recognizedLang, emitted, verification) => {
     const now = clock();
     const initial = readSession(db, sessionId);
     const session = initial ?? fresh(recognizedLang ?? preferred(), now);
@@ -132,6 +133,42 @@ export function createSessionEngine(db, settings, events, clock = Date.now) {
       emitted.push(['wallet_frozen', { frozen: true }], ['alert', { type: 'not_me' }]);
       if (waitingStates.has(session.state)) return finish(session, transcript, 'cancelled', 'not_me', 'frozen_spoken');
       return reply(session, transcript, 'CANCELLED', 'frozen_spoken');
+    }
+
+    if (settings.speakerVerifyMode === 'on') {
+      const isWaiting = waitingStates.has(session.state);
+      if (isWaiting && matchesPhrase(transcript, 'cancel', true)) {
+        return finish(session, transcript, 'cancelled', 'payment_cancelled');
+      }
+      const gate = checkSpeaker(db, session.id, verification, settings, now);
+      if (gate.lockedNow) emitted.push(['alert', { type: 'speaker_lockout' }]);
+      if (gate.code === 'speaker_locked') {
+        if (isWaiting) finish(session, transcript, 'denied', gate.code);
+        else session.lang = recognizedLang ?? session.lang;
+        return reply(session, transcript, 'LOCKED', gate.code);
+      }
+      if (gate.code === 'speaker_mismatch') {
+        if (isWaiting) return response(session, transcript, { key: gate.code, expectsReply: true });
+        session.lang = recognizedLang ?? session.lang;
+        return reply(session, transcript, 'IDLE', gate.code, {}, true);
+      }
+      if (gate.code) {
+        const lang = isWaiting ? session.lang : recognizedLang ?? session.lang;
+        const balance = matchesPhrase(transcript, 'check_balance');
+        const help = matchesPhrase(transcript, 'help');
+        if (balance || help) {
+          const key = balance ? 'balance_spoken' : 'help_spoken';
+          return response({ ...session, lang }, transcript, {
+            key, vars: { balance: number(lang, walletRow(db).balance_paise / 100) }, expectsReply: true,
+          });
+        }
+        if (!isWaiting) {
+          session.lang = lang;
+          session.payment_id = null;
+          return finish(session, transcript, 'denied', gate.code);
+        }
+        return response(session, transcript, { key: gate.code, expectsReply: true });
+      }
     }
 
     if (waitingStates.has(session.state)) {
@@ -155,7 +192,6 @@ export function createSessionEngine(db, settings, events, clock = Date.now) {
     session.context = {};
     const intent = parseIntent({ transcript, lang: session.lang });
     if (intent.intent === 'pay') {
-      if (settings.speakerVerifyMode === 'on') return finish(session, transcript, 'denied', 'voice_verification_unavailable');
       const candidates = resolvePayee(intent.payee_name, payees(db));
       if (candidates.length > 1) {
         session.context = { amountRupees: intent.amount_rupees, candidates: candidates.map(({ id, display_name }) => ({ id, display_name })) };
@@ -196,9 +232,9 @@ export function createSessionEngine(db, settings, events, clock = Date.now) {
   });
 
   return {
-    turn(sessionId, transcript, lang) {
+    turn(sessionId, transcript, lang, verification) {
       const emitted = [];
-      const result = process.immediate(sessionId, transcript, lang, emitted);
+      const result = process.immediate(sessionId, transcript, lang, emitted, verification);
       for (const [name, data] of emitted) events.emit(name, data);
       return result;
     },

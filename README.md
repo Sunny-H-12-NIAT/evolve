@@ -39,7 +39,20 @@ On the phone, open the HTTPS URL returned by ngrok and append `/user/`. Use `/gu
 
 ## Current checkpoint
 
-M3 supports tier 1 payments. Speaker enrollment, actual speaker matching, and lockout are scheduled for M4. The mock biometric step, guardian approval, and cooling are scheduled for M5. The wallet refuses to execute payments that require those steps at this checkpoint.
+M4 supports tier 1 payments and speaker verification. The mock biometric step, guardian approval, and cooling are scheduled for M5. The wallet refuses to execute payments that require those steps at this checkpoint.
+
+## Enroll and verify a voice
+
+From the project folder, use Python 3.11 to install the CPU speaker service, download the pinned SpeechBrain model, and start the service on loopback:
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r speaker/requirements.txt
+.\.venv\Scripts\python.exe -m speaker.download_model
+.\.venv\Scripts\python.exe -m uvicorn speaker.app:app --host 127.0.0.1 --port 8001
+```
+
+In the Node terminal, set `STT_PROVIDER=sarvam` and `SPEAKER_VERIFY_MODE=on` in `.env`, supply the Sarvam key, and restart Node. Sign in as the guardian, then open http://localhost:3000/enroll/. Complete the prompts before trying a payment on the owner page. Pending recordings are represented by embeddings in memory. The completed voiceprint stays in `speaker/voiceprints/`. Keep the Python service on loopback.
 
 ## Configuration
 
@@ -51,7 +64,7 @@ M3 supports tier 1 payments. Speaker enrollment, actual speaker matching, and lo
 | `STT_PROVIDER`, `TTS_PROVIDER` | Select `mock` or `sarvam` for recognition and `browser` or `sarvam` for speech synthesis. |
 | `SARVAM_API_KEY`, `SARVAM_STT_MODEL`, `SARVAM_TTS_MODEL`, `SARVAM_TTS_SPEAKER` | Server-side credential and model settings. |
 | `LLM_PROVIDER` | Use `rules` for the built-in intent parser. |
-| `SPEAKER_URL`, `SPEAKER_VERIFY_MODE`, `SPEAKER_THRESHOLD` | Reserved for speaker verification. The configured modes are `off`, `mock`, and `on`. |
+| `SPEAKER_URL`, `SPEAKER_VERIFY_MODE`, `SPEAKER_THRESHOLD` | Local speaker service, verification mode (`off`, always-accept `mock`, or `on`), and cosine similarity threshold. |
 | `TIER1_MAX_RUPEES`, `TIER2_MAX_RUPEES` | Initial thresholds for a new wallet. The demo seed uses fixed thresholds. |
 | `COOLING_SECONDS`, `STEP_TIMEOUT_SECONDS` | Guardian cooling window and voice step timeout. |
-| `LOCKOUT_FAILS`, `LOCKOUT_MINUTES` | Reserved for the speaker failure count and lockout duration. |
+| `LOCKOUT_FAILS`, `LOCKOUT_MINUTES` | Number of consecutive failures within ten minutes and duration of the wallet-wide lockout. |

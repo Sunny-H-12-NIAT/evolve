@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { audit } from '../core/audit.js';
 import { languages } from '../core/i18n.js';
 import { defaultWalletLanguage, demoPayees } from '../seed.js';
+import { enrollmentRouter } from './enroll.js';
 import { payees, setFrozen, topUp, walletRow, walletView } from './wallet.js';
 
 const cookieName = 'evolve_guardian';
@@ -34,7 +35,7 @@ function equal(left, right) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export function guardianRouter(db, settings, sendError, events) {
+export function guardianRouter(db, settings, sendError, events, speaker) {
   const r = Router();
   const requireAuth = (req, res, next) => {
     const raw = (req.headers.cookie ?? '').split('; ').find(item => item.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
@@ -63,6 +64,7 @@ export function guardianRouter(db, settings, sendError, events) {
   }));
 
   r.get('/wallet', requireAuth, (_req, res) => res.json(walletView(db)));
+  r.use('/enroll', requireAuth, enrollmentRouter(db, speaker, sendError));
   r.use('/guardian', requireAuth);
   r.post('/guardian/topup', body(topUpSchema, ({ rupees }, req, res) => {
     const wallet = topUp(db, rupees);
