@@ -22,12 +22,13 @@ export function parseIntent({ transcript }) {
     const result = payment(direct[2], direct[1]);
     if (result) return result;
   }
-  const postposition = text.match(/^(.+?)\s*(?:\b(?:ki|ko)\b|को|కి)\s+(.+?)\s+(?:kottu|bhejo|pampu|भेजो|भेजिए|भेज दो|పంపు|కొట్టు)(?: wallet nundi)?$/u);
+  const paymentText = text.replace(/ (?:wallet|వాలెట్) (?:nundi|నుండి|నుంచి)$/u, '');
+  const postposition = paymentText.match(/^(.+?)\s*(?:\b(?:ki|ko)\b|को|కి)\s+(.+?)\s+(?:kottu|bhejo|pampu|भेजो|भेजिए|भेज दो|పంపు|కొట్టు)$/u);
   if (postposition) {
     const result = payment(postposition[1], postposition[2]);
     if (result) return result;
   }
-  const amountFirst = text.match(/^(.+?)\s+(.+?)\s*(?:\bki\b|కి)\s+(?:pampu|పంపు)(?: wallet nundi)?$/u);
+  const amountFirst = paymentText.match(/^(.+?)\s+(.+?)\s*(?:\bki\b|కి)\s+(?:pampu|పంపు)$/u);
   if (amountFirst) {
     const result = splitPayment(amountFirst[1] + ' ' + amountFirst[2], true);
     if (result) return result;
@@ -77,6 +78,12 @@ export function choosePayee(transcript, candidates) {
   const spoken = comparableName(value);
   const exact = candidates.filter(candidate => comparableName(candidate.display_name) === spoken);
   if (exact.length === 1) return exact[0];
-  const chosen = candidates.filter(candidate => comparableName(candidate.display_name).split(' ').includes(spoken));
-  return chosen.length === 1 ? chosen[0] : null;
+  const wordsMatch = candidates.filter(candidate => comparableName(candidate.display_name).split(' ').includes(spoken));
+  if (wordsMatch.length) return wordsMatch.length === 1 ? wordsMatch[0] : null;
+  const fuzzy = candidates.filter(candidate => {
+    const name = comparableName(candidate.display_name);
+    if (spoken.includes(' ')) return similarity(name, spoken) >= .75;
+    return name.split(' ').some(word => similarity(word, spoken) >= .75);
+  });
+  return fuzzy.length === 1 ? fuzzy[0] : null;
 }

@@ -10,7 +10,7 @@ import { createEvents } from './routes/events.js';
 import { guardianRouter } from './routes/guardian.js';
 import { voiceRouter } from './routes/voice.js';
 
-export function createApp({ settings = config, db = openDb(), now = Date.now } = {}) {
+export function createApp({ settings = config, db = openDb(), now = Date.now, fetchSpeech = fetch } = {}) {
   initializeWallet(db, settings);
   const app = express();
   const events = createEvents();
@@ -19,6 +19,7 @@ export function createApp({ settings = config, db = openDb(), now = Date.now } =
   app.use(helmet({ contentSecurityPolicy: { directives: {
     upgradeInsecureRequests: null, styleSrc: ["'self'", 'https://fonts.googleapis.com'],
     fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+    mediaSrc: ["'self'", 'data:'],
   } } }));
   app.use(express.json({ limit: '32kb' }));
   app.use('/api', rateLimit({
@@ -38,7 +39,7 @@ export function createApp({ settings = config, db = openDb(), now = Date.now } =
     res.json({ lang, demo: settings.demoMode, stt: settings.sttProvider });
   });
   app.use('/api', guardianRouter(db, settings, sendError, events));
-  app.use('/api/voice', voiceRouter(db, settings, sendError, events, now));
+  app.use('/api/voice', voiceRouter(db, settings, sendError, events, now, fetchSpeech));
   app.get('/', (_req, res) => res.redirect('/user/'));
   app.use(express.static(fileURLToPath(new URL('../public/', import.meta.url))));
   app.use((req, res) => sendError(req, res, 404, 'not_found'));

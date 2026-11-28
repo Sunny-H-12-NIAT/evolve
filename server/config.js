@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 
 dotenv.config({ quiet: true });
@@ -32,7 +33,8 @@ const e = env.data;
 if (e.TIER1_MAX_RUPEES > e.TIER2_MAX_RUPEES) throw new Error('Tier thresholds are out of order.');
 
 export const config = Object.freeze({
-  port: e.PORT, demoMode: e.DEMO_MODE === 'true', guardianPin: e.GUARDIAN_PIN, sessionSecret: e.SESSION_SECRET,
+  port: e.PORT, demoMode: e.DEMO_MODE === 'true', guardianPin: e.GUARDIAN_PIN,
+  sessionSecret: e.SESSION_SECRET === 'change-me' ? randomBytes(32).toString('hex') : e.SESSION_SECRET,
   sttProvider: e.STT_PROVIDER, ttsProvider: e.TTS_PROVIDER, llmProvider: e.LLM_PROVIDER,
   speakerUrl: e.SPEAKER_URL, speakerVerifyMode: e.SPEAKER_VERIFY_MODE, speakerThreshold: e.SPEAKER_THRESHOLD,
   sarvamApiKey: e.SARVAM_API_KEY, sarvamSttModel: e.SARVAM_STT_MODEL, sarvamTtsModel: e.SARVAM_TTS_MODEL,

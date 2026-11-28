@@ -47,7 +47,7 @@ export function setFrozen(db, frozen, actor, reason = 'frozen', now = Date.now()
   }).immediate();
 }
 
-export function executePayment(db, id, now = Date.now()) {
+export function executePayment(db, id, now = Date.now(), expectedMockId) {
   return db.transaction(() => {
     const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(id);
     if (!payment) return { status: 'missing' };
@@ -56,9 +56,10 @@ export function executePayment(db, id, now = Date.now()) {
     const readyForTierOne = payment.tier === 1 && payment.status === 'awaiting_confirm';
     if (!readyForTierOne) return { status: payment.status, reason: payment.failure_reason };
     const wallet = walletRow(db);
-    const payee = db.prepare('SELECT trusted FROM payees WHERE id = ? AND deleted_at IS NULL').get(payment.payee_id);
+    const payee = db.prepare('SELECT trusted, display_name, mock_id FROM payees WHERE id = ? AND deleted_at IS NULL').get(payment.payee_id);
     const decision = evaluate({ amountPaise: payment.amount_paise, payee, wallet, dailyTotalPaiseTodayIST: dailyTotal(db, now) });
-    const reason = decision.denyReason ?? (decision.tier > payment.tier ? 'policy_changed' : null);
+    const identityChanged = payee?.display_name !== payment.payee_name || (expectedMockId !== undefined && payee?.mock_id !== expectedMockId);
+    const reason = decision.denyReason ?? (decision.tier > payment.tier || identityChanged ? 'policy_changed' : null);
     if (reason) {
       db.prepare("UPDATE payments SET status = 'denied', failure_reason = ?, updated_at = ? WHERE id = ?").run(reason, now, id);
       audit(db, 'system', 'payment_denied', { id, reason }, now);

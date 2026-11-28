@@ -75,7 +75,7 @@ export function createSessionEngine(db, settings, events, clock = Date.now) {
       JSON.stringify(decision.requiredSteps), now, now);
     session.payment_id = id;
     session.challenge = newChallenge(session.lang);
-    session.context = { amountRupees, name, tier: decision.tier, isNew: !payee };
+    session.context = { amountRupees, name, tier: decision.tier, mockId: payee?.mock_id };
     audit(db, 'owner', 'payment_draft', { id, amountPaise, tier: decision.tier }, now);
     audit(db, 'system', 'payment_challenge', { id }, now);
     return readback(session, transcript, !payee ? 'readback_new' : decision.tier === 3 ? 'readback_guardian' : 'readback');
@@ -98,6 +98,8 @@ export function createSessionEngine(db, settings, events, clock = Date.now) {
       audit(db, 'owner', 'challenge_failed', { id: session.payment_id }, clock());
       if (session.challenge.retries) return finish(session, transcript, 'cancelled', 'challenge_failed');
       session.challenge = newChallenge(session.lang, 1);
+      session.step_expires_at = clock() + settings.stepTimeoutSeconds * 1000;
+      audit(db, 'system', 'payment_challenge', { id: session.payment_id, retry: true }, clock());
       return readback(session, transcript, 'readback_retry');
     }
     audit(db, 'owner', 'payment_confirmed', { id: session.payment_id }, clock());
@@ -105,7 +107,7 @@ export function createSessionEngine(db, settings, events, clock = Date.now) {
       const reason = session.context.tier === 3 ? 'guardian_step_unavailable' : 'biometric_step_unavailable';
       return finish(session, transcript, 'denied', reason);
     }
-    const result = executePayment(db, session.payment_id, clock());
+    const result = executePayment(db, session.payment_id, clock(), session.context.mockId);
     if (result.status !== 'executed') {
       session.challenge = null;
       session.context = {};

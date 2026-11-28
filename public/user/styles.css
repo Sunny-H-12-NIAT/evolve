@@ -42,6 +42,12 @@ body.demo .voice-surface { min-height: min(69svh, 650px); }
 .wave i { border-radius: 100px; background: #17382a; width: 6%; height: 18%; }
 .wave i:nth-child(2), .wave i:nth-child(4) { height: 33%; }
 .wave i:nth-child(3) { height: 49%; }
+.voice-surface[data-mode="listening"] .voice-orbit { border-color: var(--lime); }
+@media (prefers-reduced-motion: no-preference) {
+  .voice-surface[data-mode="listening"] .wave i { animation: voice-level 850ms ease-in-out infinite alternate; }
+  .voice-surface[data-mode="listening"] .wave i:nth-child(even) { animation-delay: -400ms; }
+  @keyframes voice-level { from { transform: scaleY(.6); } to { transform: scaleY(1.45); } }
+}
 .voice-heading { display: block; font-weight: 700; font-size: clamp(2rem, 7.5vw, 6.3rem); letter-spacing: -.06em; line-height: 1.1; margin-top: 9px; overflow-wrap: anywhere; }
 .voice-detail { display: block; font-size: clamp(1.15rem, 2.8vw, 1.65rem); line-height: 1.5; color: var(--muted); max-width: min(64ch, 89vw); overflow-wrap: anywhere; }
 .wallet-chip { border: 1px solid var(--line); border-radius: 99px; color: var(--muted); padding: 7px 13px; font-size: .95rem; justify-self: start; }

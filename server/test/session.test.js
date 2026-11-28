@@ -71,6 +71,16 @@ test('a late confirmation expires the payment', async t => {
   assert.equal(balance(), 300000);
 });
 
+test('a guardian identity edit between read-back and confirmation prevents a debit', async t => {
+  const { turn, words, db, balance } = await fixture(t);
+  const start = await turn('pay Ramu 100');
+  db.prepare("UPDATE payees SET mock_id = 'changed' WHERE display_name = 'Ramu Kirana'").run();
+  const reply = await turn(words(start.sessionId) + ' yes', start.sessionId);
+  assert.equal(reply.state, 'CANCELLED');
+  assert.equal(db.prepare('SELECT failure_reason FROM payments').pluck().get(), 'policy_changed');
+  assert.equal(balance(), 300000);
+});
+
 test('not me freezes for any voice, interrupts the pending payment, and raises an alert', async t => {
   const { turn, db, balance } = await fixture(t);
   const start = await turn('pay Ramu 200');

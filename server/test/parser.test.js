@@ -4,6 +4,7 @@ import { parseIntent, resolvePayee, choosePayee } from '../core/parser.js';
 
 for (const [transcript, lang, payee_name, amount_rupees] of [
   ['Nikhil ki 100 rupees kottu wallet nundi', 'te', 'nikhil', 100],
+  ['నిఖిల్ కి 100 రూపాయలు కొట్టు wallet నుండి', 'te', 'నిఖిల్', 100],
   ['pay Ramu Kirana twenty three thousand four hundred and nine rupees', 'en', 'ramu kirana', 23409],
   ['निखिल को दो सौ रुपये भेजो।', 'hi', 'निखिल', 200],
   ['Nikhil ko ek hazaar bhejo', 'hi', 'nikhil', 1000],
@@ -38,6 +39,9 @@ test('resolves Indic names and asks about two contacts sharing a first name', ()
   const choices = resolvePayee('निखिल', entries);
   assert.deepEqual(choices.map(item => item.id), [1, 2]);
   assert.equal(choosePayee('sharma', choices).id, 2);
+  assert.equal(choosePayee('రెడ్డి', choices)?.id, 1);
+  assert.equal(choosePayee('रेड्डी', choices)?.id, 1);
+  assert.equal(choosePayee('నిఖిల్ రెడ్డి', choices)?.id, 1);
   assert.equal(choosePayee('second', choices).id, 2);
   assert.equal(choosePayee('nikhil', choices), null);
   assert.equal(resolvePayee('रामू किराना', entries)[0].id, 3);

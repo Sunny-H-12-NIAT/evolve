@@ -111,5 +111,10 @@
   "send_command": "Send command",
   "text_mode_start": "Text rehearsal is ready. Enter what you would say.",
   "text_mode_hint": "Open text rehearsal to try a voice turn by typing.",
-  "working": "Working on your request"
+  "working": "Working on your request",
+  "listening": "Listening…",
+  "listening_prompt": "Speak when you are ready.",
+  "microphone_unavailable": "The microphone is unavailable. Allow microphone access and try again.",
+  "microphone_secure": "Open this page on localhost or HTTPS to use the microphone.",
+  "invalid_audio": "That audio could not be used. Try a WAV recording of up to ten seconds."
 }
