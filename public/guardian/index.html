@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title></title>
+  <link rel="stylesheet" href="/guardian/styles.css">
+  <script type="module" src="/guardian/app.js"></script>
+</head>
+<body hidden>
+  <header class="masthead">
+    <div class="frame mast-inner">
+      <a class="wordmark" href="/guardian/" data-i18n="brand"></a>
+      <a href="/user/" data-i18n="owner_nav"></a>
+    </div>
+  </header>
+  <main class="frame">
+    <h1 data-i18n="guardian_title"></h1>
+    <p id="notice" role="status"></p>
+    <section class="panel login" id="login" hidden>
+      <form id="login-form">
+        <label><span data-i18n="guardian_pin"></span><input type="password" name="pin" inputmode="numeric" autocomplete="current-password" required pattern="[0-9]{4,12}" maxlength="12"></label>
+        <button data-i18n="sign_in"></button>
+      </form>
+    </section>
+    <div id="dashboard" hidden>
+      <div class="upper">
+        <section class="panel balance">
+          <div class="balance-header"><h2 data-i18n="wallet_balance"></h2><span class="tag" id="wallet-status"></span></div>
+          <p id="balance"></p>
+          <span class="wallet-type" data-i18n="mock_wallet"></span>
+          <form id="topup-form">
+            <label><span data-i18n="amount_rupees"></span><input name="rupees" type="number" min="1" max="100000" step="1" inputmode="numeric" required></label>
+            <button data-i18n="topup"></button>
+          </form>
+          <div class="actions"><button class="outline" id="freeze" type="button"></button><button class="quiet" id="demo-reset" type="button" data-i18n="demo_reset" hidden></button></div>
+        </section>
+        <section class="panel">
+          <h2 data-i18n="limits"></h2>
+          <form id="limits-form" class="limits-form">
+            <label><span data-i18n="per_payment"></span><input name="perPaymentCapRupees" type="number" min="1" max="100000" required></label>
+            <label><span data-i18n="daily_limit"></span><input name="dailyLimitRupees" type="number" min="1" max="100000" required></label>
+            <label><span data-i18n="tier1"></span><input name="tier1MaxRupees" type="number" min="1" max="100000" required></label>
+            <label><span data-i18n="tier2"></span><input name="tier2MaxRupees" type="number" min="1" max="100000" required></label>
+            <label><span data-i18n="language"></span><select name="preferredLanguage"><option value="en" data-i18n="language_en"></option><option value="hi" data-i18n="language_hi"></option><option value="te" data-i18n="language_te"></option></select></label>
+            <button data-i18n="save_limits"></button>
+          </form>
+        </section>
+      </div>
+      <section class="panel">
+        <h2 data-i18n="payees"></h2>
+        <form id="payee-form" class="payee-form">
+          <label><span data-i18n="payee_name"></span><input name="name" maxlength="80" required></label>
+          <label><span data-i18n="nicknames"></span><input name="nicknames" maxlength="700"></label>
+          <label><span data-i18n="mock_id"></span><input name="mock_id" maxlength="100" required></label>
+          <label class="checkbox"><input name="trusted" type="checkbox"><span data-i18n="trusted"></span></label>
+          <button id="save-payee" data-i18n="add_payee"></button>
+          <button id="cancel-edit" type="button" class="quiet" data-i18n="cancel" hidden></button>
+        </form>
+        <ul id="payees"></ul>
+      </section>
+      <div class="upper">
+        <section class="panel"><h2 data-i18n="activity"></h2><ul id="activity"></ul></section>
+        <section class="panel"><h2 data-i18n="alerts"></h2><ul id="alerts"></ul></section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

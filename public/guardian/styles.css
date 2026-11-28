@@ -1,0 +1,67 @@
+@import url("https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap");
+
+:root {
+  color-scheme: light;
+  --ink: #17241d;
+  --muted: #4d6154;
+  --paper: #f5f4ed;
+  --line: #d3d9cf;
+  --card: #fffefa;
+  --pine: #173b2b;
+  --lime: #ecff8c;
+  font-family: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+.frame { width: min(1120px, calc(100% - 40px)); margin-inline: auto; }
+.masthead { border-block-end: 1px solid var(--line); background: var(--card); }
+.mast-inner { min-height: 65px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.mast-inner a { color: var(--pine); text-underline-offset: .24em; display: inline-flex; align-items: center; min-height: 44px; }
+.mast-inner .wordmark { text-decoration: none; font-size: 1.6rem; font-weight: 700; letter-spacing: -.05em; }
+main { padding-block: clamp(24px, 6vw, 66px); }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 4rem); line-height: 1.08; letter-spacing: -.055em; }
+h2 { font-size: 1.25rem; letter-spacing: -.02em; }
+#notice { min-height: 34px; margin: 10px 0; color: var(--muted); }
+#notice[data-error="true"] { color: #9b2626; }
+#dashboard { display: grid; gap: 16px; }
+.upper { display: grid; gap: 16px; }
+.panel { border: 1px solid var(--line); border-radius: 18px; padding: clamp(17px, 3vw, 28px); background: var(--card); min-width: 0; }
+.login { max-width: 420px; }
+.balance { background: var(--pine); border-color: var(--pine); color: white; }
+.balance-header, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.balance-header { justify-content: space-between; }
+#balance { font-size: clamp(2.8rem, 8vw, 5.3rem); font-weight: 700; letter-spacing: -.06em; line-height: 1; margin-block: 20px 5px; overflow-wrap: anywhere; }
+.wallet-type { color: #d1e8da; }
+.tag { border-radius: 100px; padding: 5px 10px; background: #e6f0e8; color: var(--pine); font-size: .875rem; font-weight: 600; }
+.tag[data-frozen="true"] { background: #ffdbd3; color: #7c2824; }
+form { margin-block-start: 15px; }
+.login form { margin: 0; }
+label { display: grid; gap: 6px; font-weight: 600; font-size: .93rem; min-width: 0; }
+input, select, button { font: inherit; border-radius: 8px; min-height: 44px; }
+input, select { width: 100%; background: white; color: var(--ink); border: 1px solid #a8b6a9; padding: 8px 10px; }
+button { border: 1px solid transparent; background: var(--pine); color: white; font-weight: 700; padding: 8px 15px; cursor: pointer; }
+button:hover { filter: brightness(1.14); }
+button:disabled { cursor: wait; opacity: .75; }
+.balance form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-block: 22px 10px; }
+.balance label { flex: 1 1 150px; }
+.balance button { background: var(--lime); color: #17241d; }
+.balance .outline, .balance .quiet { background: transparent; color: white; border-color: #a7c0ad; }
+button.quiet { background: transparent; color: var(--pine); border-color: #a8b6a9; }
+.login button { margin-top: 12px; }
+.limits-form, .payee-form { display: grid; align-items: end; gap: 10px; }
+.checkbox { display: flex; align-items: center; min-height: 44px; }
+.checkbox input { width: 22px; accent-color: var(--pine); margin: 0; }
+ul { list-style: none; margin: 10px 0 0; padding: 0; }
+li { border-block-start: 1px solid var(--line); padding-block: 10px; overflow-wrap: anywhere; }
+li:first-child { border-block-start: 0; }
+.payee-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; }
+.payee-row small { display: block; color: var(--muted); margin-top: 3px; }
+time { color: var(--muted); display: block; font-size: .86rem; }
+:focus-visible { outline: 3px solid #966200; outline-offset: 2px; }
+.balance :focus-visible { outline-color: var(--lime); }
+@media (min-width: 500px) { .limits-form, .payee-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 850px) { .upper { grid-template-columns: repeat(2, minmax(0, 1fr)); } .payee-form { grid-template-columns: 1fr 1.45fr 1fr auto auto auto; } }

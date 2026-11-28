@@ -6,17 +6,23 @@ import { config } from './config.js';
 import { openDb } from './db.js';
 import { initializeWallet } from './seed.js';
 import { dictionaries, languages, translate } from './core/i18n.js';
+import { createEvents } from './routes/events.js';
+import { guardianRouter } from './routes/guardian.js';
 
 export function createApp({ settings = config, db = openDb() } = {}) {
   initializeWallet(db, settings);
   const app = express();
+  const events = createEvents();
   app.disable('x-powered-by');
-  app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } } }));
+  app.use(helmet({ contentSecurityPolicy: { directives: {
+    upgradeInsecureRequests: null, styleSrc: ["'self'", 'https://fonts.googleapis.com'],
+  } } }));
   app.use(express.json({ limit: '32kb' }));
   app.use('/api', rateLimit({
     windowMs: 60_000, limit: 180, standardHeaders: 'draft-8', legacyHeaders: false,
     handler: (req, res) => sendError(req, res, 429, 'rate_limited'),
   }));
+  app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
   app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
   app.get('/api/i18n/:lang', (req, res) => {
@@ -24,6 +30,11 @@ export function createApp({ settings = config, db = openDb() } = {}) {
     if (!Object.hasOwn(dictionaries, req.params.lang)) return sendError(req, res, 404, 'not_found');
     res.json(dictionary);
   });
+  app.get('/api/app', (_req, res) => {
+    const lang = db.prepare('SELECT preferred_language FROM wallet WHERE id = 1').pluck().get();
+    res.json({ lang, demo: settings.demoMode, stt: settings.sttProvider });
+  });
+  app.use('/api', guardianRouter(db, settings, sendError, events));
   app.use(express.static(fileURLToPath(new URL('../public/', import.meta.url))));
   app.use((req, res) => sendError(req, res, 404, 'not_found'));
   app.use((error, req, res, next) => {
