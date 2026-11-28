@@ -12,7 +12,11 @@ npm ci
 npm start
 ```
 
+Open http://localhost:3000/guardian/ and sign in with the demo PIN `1234`.
+Open http://localhost:3000/user/?demo=1 to rehearse without a microphone.
 The health check is at http://localhost:3000/api/health. Run `npm test` to check the project.
+
+Real UPI deployment would need a licensed wallet or bank partner.
 
 ## Configuration
 

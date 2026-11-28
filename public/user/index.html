@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102a22">
+  <title></title>
+  <link rel="stylesheet" href="/user/styles.css">
+  <script type="module" src="/user/app.js"></script>
+</head>
+<body hidden>
+  <main>
+    <button id="speak" class="voice-surface" type="button" aria-describedby="voice-detail">
+      <span class="brand-lockup"><strong data-i18n="brand"></strong><span data-i18n="tagline"></span></span>
+      <span class="voice-content">
+        <span class="voice-orbit" aria-hidden="true"><span class="wave"><i></i><i></i><i></i><i></i><i></i></span></span>
+        <span id="voice-heading" class="voice-heading" data-i18n="tap_speak"></span>
+        <span id="voice-detail" class="voice-detail" data-i18n="state_IDLE"></span>
+      </span>
+      <span class="wallet-chip" data-i18n="mock_wallet"></span>
+    </button>
+    <p id="voice-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+    <section id="rehearsal" class="rehearsal" hidden>
+      <header><h1 data-i18n="rehearsal"></h1><a href="/guardian/" data-i18n="guardian_nav"></a></header>
+      <p data-i18n="rehearsal_hint"></p>
+      <form id="text-form">
+        <label for="command" class="sr-only" data-i18n="typed_command"></label>
+        <input id="command" name="command" maxlength="600" data-i18n-placeholder="typed_command" autocomplete="off" required>
+        <button id="submit-turn" data-i18n="send_command"></button>
+      </form>
+      <button id="cancel-turn" type="button" class="cancel" data-i18n="cancel" hidden></button>
+    </section>
+  </main>
+</body>
+</html>

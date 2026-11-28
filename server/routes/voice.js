@@ -1,0 +1,51 @@
+import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import multer from 'multer';
+import { z } from 'zod';
+import { transcribeMock } from '../adapters/stt/mock.js';
+import { createSessionEngine } from '../core/session.js';
+
+const sessionSchema = z.strictObject({ sessionId: z.uuid() });
+const turnSchema = z.strictObject({ sessionId: z.uuid().optional(), text: z.string().trim().min(1).max(600).optional() });
+
+export function voiceRouter(db, settings, sendError, events, clock) {
+  const r = Router();
+  const engine = createSessionEngine(db, settings, events, clock);
+  const upload = multer({ storage: multer.memoryStorage(), limits: {
+    fileSize: 2 * 1024 * 1024, files: 1, fields: 2, fieldSize: 3000, parts: 4,
+  } }).single('audio');
+
+  const spokenError = (req, res, status, code) => sendError(req, res, status, code, engine.language(req.body?.sessionId));
+  r.use(rateLimit({
+    windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false,
+    handler: (req, res) => spokenError(req, res, 429, 'rate_limited'),
+  }));
+  r.post('/turn', (req, res, next) => {
+    if (!req.is('multipart/form-data')) return spokenError(req, res, 400, 'invalid_request');
+    upload(req, res, error => {
+      if (error instanceof multer.MulterError) return spokenError(req, res, 400, 'invalid_request');
+      if (error) return spokenError(req, res, 400, 'could_not_hear');
+      next();
+    });
+  }, async (req, res) => {
+    const parsed = turnSchema.safeParse(req.body);
+    if (!parsed.success || !!parsed.data.text === !!req.file) return spokenError(req, res, 400, 'invalid_request');
+    const { sessionId, text } = parsed.data;
+    const languageHint = engine.language(sessionId);
+    if (settings.sttProvider !== 'mock' || !text) return spokenError(req, res, 503, 'could_not_hear');
+    const result = await transcribeMock({ text, languageHint });
+    return res.json(engine.turn(sessionId, result.text, result.lang));
+  });
+  r.get('/status', (req, res) => {
+    const parsed = sessionSchema.safeParse(req.query);
+    if (!parsed.success) return spokenError(req, res, 400, 'invalid_request');
+    const result = engine.status(parsed.data.sessionId);
+    return result ? res.json(result) : spokenError(req, res, 404, 'not_found');
+  });
+  r.post('/cancel', (req, res) => {
+    const parsed = sessionSchema.safeParse(req.body);
+    if (!parsed.success) return spokenError(req, res, 400, 'invalid_request');
+    return res.json(engine.cancel(parsed.data.sessionId));
+  });
+  return r;
+}

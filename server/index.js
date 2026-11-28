@@ -8,14 +8,17 @@ import { initializeWallet } from './seed.js';
 import { dictionaries, languages, translate } from './core/i18n.js';
 import { createEvents } from './routes/events.js';
 import { guardianRouter } from './routes/guardian.js';
+import { voiceRouter } from './routes/voice.js';
 
-export function createApp({ settings = config, db = openDb() } = {}) {
+export function createApp({ settings = config, db = openDb(), now = Date.now } = {}) {
   initializeWallet(db, settings);
   const app = express();
   const events = createEvents();
   app.disable('x-powered-by');
+  app.set('trust proxy', 'loopback');
   app.use(helmet({ contentSecurityPolicy: { directives: {
     upgradeInsecureRequests: null, styleSrc: ["'self'", 'https://fonts.googleapis.com'],
+    fontSrc: ["'self'", 'https://fonts.gstatic.com'],
   } } }));
   app.use(express.json({ limit: '32kb' }));
   app.use('/api', rateLimit({
@@ -35,6 +38,8 @@ export function createApp({ settings = config, db = openDb() } = {}) {
     res.json({ lang, demo: settings.demoMode, stt: settings.sttProvider });
   });
   app.use('/api', guardianRouter(db, settings, sendError, events));
+  app.use('/api/voice', voiceRouter(db, settings, sendError, events, now));
+  app.get('/', (_req, res) => res.redirect('/user/'));
   app.use(express.static(fileURLToPath(new URL('../public/', import.meta.url))));
   app.use((req, res) => sendError(req, res, 404, 'not_found'));
   app.use((error, req, res, next) => {
@@ -45,9 +50,9 @@ export function createApp({ settings = config, db = openDb() } = {}) {
   return app;
 }
 
-export function sendError(req, res, status, code) {
+export function sendError(req, res, status, code, preferredLanguage) {
   const hint = req.get('Accept-Language')?.slice(0, 2);
-  const lang = languages.includes(hint) ? hint : 'en';
+  const lang = preferredLanguage ?? (languages.includes(hint) ? hint : 'en');
   return res.status(status).json({ error: code, speakText: translate(lang, code), lang });
 }
 
