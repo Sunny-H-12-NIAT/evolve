@@ -25,6 +25,13 @@ export function dailyTotal(db, now) {
     .pluck().get(start, end);
 }
 
+export function paymentPolicy(db, amountPaise, payee, wallet, now, escalate) {
+  const recentPayments = escalate
+    ? db.prepare("SELECT amount_paise FROM payments WHERE status = 'executed' ORDER BY executed_at DESC, rowid DESC LIMIT 10").pluck().all()
+    : [];
+  return evaluate({ amountPaise, payee, wallet, dailyTotalPaiseTodayIST: dailyTotal(db, now), escalate, recentPayments, nowIST: now });
+}
+
 export function topUp(db, rupees, now = Date.now()) {
   return db.transaction(() => {
     const amountPaise = rupees * 100;
@@ -47,7 +54,7 @@ export function setFrozen(db, frozen, actor, reason = 'frozen', now = Date.now()
   }).immediate();
 }
 
-export function executePayment(db, id, now = Date.now(), expectedMockId) {
+export function executePayment(db, id, now = Date.now(), expectedMockId, escalate = false) {
   return db.transaction(() => {
     const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(id);
     if (!payment) return { status: 'missing' };
@@ -62,7 +69,7 @@ export function executePayment(db, id, now = Date.now(), expectedMockId) {
     if (!readyForTierOne && !readyForTierTwo && !readyForTierThree) return { status: payment.status, reason: payment.failure_reason };
     const wallet = walletRow(db);
     const payee = db.prepare('SELECT trusted, display_name, mock_id FROM payees WHERE id = ? AND deleted_at IS NULL').get(payment.payee_id);
-    const decision = evaluate({ amountPaise: payment.amount_paise, payee, wallet, dailyTotalPaiseTodayIST: dailyTotal(db, now) });
+    const decision = paymentPolicy(db, payment.amount_paise, payee, wallet, now, escalate);
     const identityChanged = payment.payee_id !== null && (payee?.display_name !== payment.payee_name ||
       (expectedMockId !== undefined && payee?.mock_id !== expectedMockId));
     const reason = decision.denyReason ?? (wallet.locked_until > now ? 'speaker_locked' : null)

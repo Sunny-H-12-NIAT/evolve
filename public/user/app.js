@@ -1,27 +1,35 @@
 import { api, localize } from '/shared/ui.js';
 import { openMicrophone } from '/shared/audio.js';
+import { BrowserRecognition, recognizeInBrowser } from '/shared/browser-recognition.js';
 import { speak } from '/shared/tts.js';
 import { vibrate } from '/shared/vibrate.js';
+import { createOrb } from './orb.js';
 
 const $ = id => document.getElementById(id);
 const surface = $('speak');
+const card = $('voice-card');
+const micControl = $('mic-control');
 const input = $('command');
 const send = $('submit-turn');
 const cancel = $('cancel-turn');
+const repeat = $('repeat-turn');
 const biometric = $('biometric');
+const orb = createOrb($('voice-orb'));
 const dictionaries = new Map();
+const passiveStates = ['AWAITING_GUARDIAN', 'COOLING'];
+const pendingStates = ['DISAMBIGUATING', 'CONFIRMING', 'AWAITING_BIOMETRIC', ...passiveStates];
 let lang;
 let t;
 let sessionId;
 let busy = false;
 let demo;
-let hasAudio;
+let voiceProvider;
 let voiceState = 'IDLE';
 let lastResult;
 let statusTimer;
 let turnNumber = 0;
-const passiveStates = ['AWAITING_GUARDIAN', 'COOLING'];
-const pendingStates = ['DISAMBIGUATING', 'CONFIRMING', 'AWAITING_BIOMETRIC', ...passiveStates];
+let voiceController;
+let mode = 'idle';
 
 async function setLanguage(next) {
   if (t && next === lang) return;
@@ -31,14 +39,40 @@ async function setLanguage(next) {
   document.documentElement.lang = lang;
   t = localize(dictionary);
   document.title = t('owner_nav') + ' · ' + t('brand');
+  $('speech-mode').textContent = t('browser_voice_note');
 }
 
-function show(heading, detail, announce = false, mode = '') {
+function renderControls() {
+  const armed = !!voiceController && !voiceController.signal.aborted;
+  surface.disabled = micControl.disabled = busy && !armed;
+  surface.setAttribute('aria-pressed', String(armed));
+  micControl.setAttribute('aria-pressed', String(armed));
+  const action = t(armed ? 'stop_listening' : voiceProvider ? 'start_listening' : 'open_commands');
+  surface.setAttribute('aria-label', action);
+  $('mic-label').textContent = action;
+  $('mic-status').textContent = t(mode === 'listening' ? 'mic_on' : mode === 'opening' ? 'mic_opening' : armed ? 'mic_paused' : 'mic_off');
+  send.disabled = cancel.disabled = biometric.disabled = busy;
+  repeat.disabled = busy || !lastResult;
+  card.dataset.mode = mode;
+}
+
+function setMode(next) {
+  mode = next;
+  orb.setMode(mode);
+  $('voice-phase').hidden = mode !== 'speaking';
+  renderControls();
+}
+
+function show(heading, detail, announce = false, phase = 'idle') {
   $('voice-heading').textContent = heading;
   $('voice-detail').textContent = detail;
-  surface.dataset.mode = mode;
-  $('voice-phase').hidden = mode !== 'speaking';
   if (announce) $('voice-live').textContent = detail;
+  setMode(phase);
+}
+
+async function playReply(reply) {
+  try { await speak(reply); }
+  finally { setMode('idle'); }
 }
 
 async function report(detail) {
@@ -53,7 +87,7 @@ async function present(result, playAudio) {
   voiceState = result.state;
   lastResult = result;
   await setLanguage(result.lang);
-  show(result.ui.headline, result.ui.detail, !repeating, repeating ? '' : 'speaking');
+  show(result.ui.headline, result.ui.detail, !repeating, repeating ? 'idle' : 'speaking');
   cancel.hidden = !pendingStates.includes(voiceState);
   biometric.hidden = !result.ui.showBiometricButton;
   document.body.classList.toggle('mock-biometric', !biometric.hidden);
@@ -61,15 +95,6 @@ async function present(result, playAudio) {
   if (voiceState === 'DONE') vibrate('success');
   else if (voiceState === 'CANCELLED' || voiceState === 'LOCKED') vibrate('error');
   await playReply({ text: result.speakText, audio: result.speakAudio, lang, playAudio });
-}
-
-async function playReply(reply) {
-  try {
-    await speak(reply);
-  } finally {
-    surface.dataset.mode = '';
-    $('voice-phase').hidden = true;
-  }
 }
 
 function sendTurn(field, value) {
@@ -81,11 +106,6 @@ function sendTurn(field, value) {
   }
   if (sessionId) data.set('sessionId', sessionId);
   return api('/voice/turn', { method: 'POST', data, lang });
-}
-
-async function afterSilence() {
-  if (lastResult) return show(lastResult.ui.headline, lastResult.ui.detail);
-  return report(t('could_not_hear'));
 }
 
 function voiceStatus(previousState, signal) {
@@ -100,29 +120,54 @@ function watchPending(observedTurn) {
       if (busy || turnNumber !== observedTurn) return;
       if (result.state !== voiceState) await run(() => present(result));
       else watchPending(observedTurn);
-    } catch {
-      if (!busy && turnNumber === observedTurn) watchPending(observedTurn);
+    } catch (error) {
+      if (busy || turnNumber !== observedTurn) return;
+      if (error.status === 404) {
+        sessionId = undefined;
+        voiceState = 'IDLE';
+        return run(() => report(t('session_ended')));
+      }
+      watchPending(observedTurn);
     }
   }, 2000);
 }
 
+function untilPoll(signal) {
+  return new Promise(resolve => {
+    const id = setTimeout(finish, 2000);
+    function finish() {
+      clearTimeout(id);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    }
+    signal.addEventListener('abort', finish, { once: true });
+  });
+}
+
 async function waitForDecision(previousState, signal) {
   while (!signal.aborted) {
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    if (signal.aborted) break;
+    await untilPoll(signal);
+    if (signal.aborted) return {};
     const result = await voiceStatus(previousState, signal);
     if (result.state !== previousState) return { result };
   }
+  return {};
 }
 
-async function captureNext(microphone) {
-  if (!passiveStates.includes(voiceState)) return { audio: await microphone.record() };
+async function captureNext(record, sessionSignal) {
+  if (!pendingStates.includes(voiceState)) return { input: await record(sessionSignal) };
   const controller = new AbortController();
-  const recording = microphone.record(controller.signal);
+  const abort = () => controller.abort();
+  sessionSignal.addEventListener('abort', abort, { once: true });
+  const recording = record(controller.signal);
   try {
-    return await Promise.race([recording.then(audio => ({ audio })), waitForDecision(voiceState, controller.signal)]);
+    return await Promise.race([recording.then(value => ({ input: value })), waitForDecision(voiceState, controller.signal)]);
+  } catch (error) {
+    if (!sessionSignal.aborted) throw error;
+    return {};
   } finally {
-    controller.abort();
+    abort();
+    sessionSignal.removeEventListener('abort', abort);
     await recording.catch(() => {});
   }
 }
@@ -132,49 +177,69 @@ function canCapture() {
     window.AudioWorkletNode && window.OfflineAudioContext);
 }
 
-async function listen() {
-  if (!window.isSecureContext) return report(t('microphone_secure'));
-  if (!canCapture()) return report(t('microphone_unavailable'));
-  const microphone = await openMicrophone().catch(() => null);
-  if (!microphone) return report(t('microphone_unavailable'));
-  try {
-    await listenWithMic(microphone);
-  } finally {
-    await microphone.close();
-  }
+function stopListening() {
+  if (!voiceController || voiceController.signal.aborted) return;
+  voiceController.abort();
+  if (mode === 'listening' || mode === 'opening') restoreScreen();
+  else renderControls();
+  $('voice-live').textContent = t('mic_off');
 }
 
-async function listenWithMic(microphone) {
-  for (;;) {
+function restoreScreen() {
+  if (lastResult) show(lastResult.ui.headline, lastResult.ui.detail);
+  else show(t('tap_speak'), t('voice_intro'));
+}
+
+async function listen(record, field, playAudio, signal) {
+  while (!signal.aborted && !['LOCKED', 'AWAITING_BIOMETRIC'].includes(voiceState)) {
     const passive = passiveStates.includes(voiceState);
-    if (passive && lastResult) {
-      show(lastResult.ui.headline, lastResult.ui.detail, false, 'listening');
-    } else {
+    if (passive && lastResult) show(lastResult.ui.headline, lastResult.ui.detail, false, 'listening');
+    else {
+      if (mode !== 'listening') vibrate('listening');
       show(t('listening'), t('listening_prompt'), false, 'listening');
-      vibrate('listening');
     }
-    const capture = await captureNext(microphone);
-    if (capture.result) {
-      await present(capture.result, microphone.playWav);
-      if (!capture.result.expectsReply) return;
-    } else if (capture.audio) {
-      show(t('working'), '');
+    const captured = await captureNext(record, signal);
+    if (signal.aborted) return;
+    if (captured.result) {
+      await present(captured.result, playAudio);
+    } else if (captured.input) {
+      show(t('working'), t('working_detail'), false, 'processing');
       try {
-        const result = await sendTurn('audio', capture.audio);
-        await present(result, microphone.playWav);
-        if (!result.expectsReply) return;
+        const result = await sendTurn(field, captured.input);
+        await present(result, playAudio);
       } catch (error) {
         if (error.error !== 'could_not_hear') throw error;
         await report(error.speakText || t('could_not_hear'));
       }
-    } else if (!passive) {
-      return afterSilence();
     }
   }
 }
 
-function controls(disabled) {
-  surface.disabled = send.disabled = cancel.disabled = biometric.disabled = disabled;
+async function useVoice(signal, afterOpen) {
+  if (voiceProvider === 'browser') {
+    if (afterOpen) await afterOpen();
+    await listen(captureSignal => recognizeInBrowser(lang, captureSignal), 'text', undefined, signal);
+    return;
+  }
+  if (!canCapture()) {
+    if (afterOpen) await afterOpen();
+    await report(t(window.isSecureContext ? 'microphone_unavailable' : 'microphone_secure'));
+    return;
+  }
+  let microphone;
+  try {
+    microphone = await openMicrophone();
+  } catch {
+    if (afterOpen) await afterOpen();
+    if (!signal.aborted) await report(t('microphone_unavailable'));
+    return;
+  }
+  try {
+    if (afterOpen) await afterOpen(microphone.playWav);
+    if (!signal.aborted) await listen(microphone.record, 'audio', microphone.playWav, signal);
+  } finally {
+    await microphone.close();
+  }
 }
 
 async function run(action) {
@@ -182,62 +247,107 @@ async function run(action) {
   clearTimeout(statusTimer);
   turnNumber++;
   busy = true;
-  controls(true);
+  renderControls();
   try {
     await action();
   } catch (error) {
     await report(error.speakText || t('unexpected'));
   } finally {
     busy = false;
-    controls(false);
+    renderControls();
     if (sessionId && pendingStates.includes(voiceState)) watchPending(turnNumber);
+    if (!biometric.hidden) biometric.focus();
   }
 }
 
-surface.addEventListener('click', () => {
-  if (hasAudio) {
-    void run(listen);
-    return;
-  }
-  const message = t(demo ? 'text_mode_start' : 'text_mode_hint');
-  show(t('tap_speak'), message, true);
+function startVoice(afterOpen) {
+  if (busy) return;
+  const controller = new AbortController();
+  voiceController = controller;
+  if (voiceState === 'LOCKED') voiceState = 'IDLE';
+  void run(async () => {
+    setMode('opening');
+    try {
+      await useVoice(controller.signal, afterOpen);
+      if (mode === 'listening' || mode === 'opening') restoreScreen();
+    } catch (error) {
+      if (voiceProvider === 'browser' && ['not-allowed', 'service-not-allowed', 'network', 'audio-capture'].includes(error.message)) {
+        await report(t('browser_voice_failed'));
+      } else {
+        throw error;
+      }
+    } finally {
+      voiceController = undefined;
+      setMode('idle');
+    }
+  });
+}
+
+function toggleMic() {
+  if (voiceController && !voiceController.signal.aborted) return stopListening();
+  if (busy) return;
+  if (voiceProvider && biometric.hidden) return startVoice();
+  if (!biometric.hidden) return biometric.focus();
+  show(t('tap_speak'), t(demo ? 'text_mode_start' : 'text_mode_hint'), true);
   if (demo) input.focus();
-  window.speechSynthesis?.cancel();
-  void speak({ text: message, lang });
+}
+
+surface.addEventListener('click', toggleMic);
+micControl.addEventListener('click', toggleMic);
+document.addEventListener('keydown', event => { if (event.key === 'Escape') stopListening(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopListening(); });
+window.addEventListener('pagehide', stopListening);
+
+$('command-chips').addEventListener('click', event => {
+  const choice = event.target.closest('[data-command]');
+  if (!choice) return;
+  input.value = t(choice.dataset.command);
+  for (const chip of $('command-chips').querySelectorAll('button')) chip.setAttribute('aria-pressed', String(chip === choice));
+  input.focus();
+});
+input.addEventListener('input', () => {
+  for (const chip of $('command-chips').querySelectorAll('button')) chip.setAttribute('aria-pressed', 'false');
 });
 
 $('text-form').addEventListener('submit', event => {
   event.preventDefault();
   const text = input.value.trim();
-  if (!text) return;
+  if (!text || busy) return;
   void run(async () => {
-    show(t('working'), text);
+    show(t('working'), text, false, 'processing');
     const result = await sendTurn('text', text);
     input.value = '';
+    input.dispatchEvent(new Event('input'));
     await present(result);
-  }).finally(() => (biometric.hidden ? input : biometric).focus());
+  }).finally(() => { if (biometric.hidden) input.focus(); });
 });
 
-biometric.addEventListener('click', () => void run(async () => {
-  const microphone = hasAudio && canCapture() ? await openMicrophone().catch(() => null) : null;
-  try {
+biometric.addEventListener('click', () => {
+  const submit = async playAudio => {
     const result = await api('/voice/biometric-mock', { method: 'POST', data: { sessionId }, lang });
-    await present(result, microphone?.playWav);
-    if (microphone && result.expectsReply) await listenWithMic(microphone);
-  } finally {
-    await microphone?.close();
-  }
-}));
+    await present(result, playAudio);
+  };
+  if (voiceProvider === 'sarvam') startVoice(submit);
+  else void run(() => submit());
+});
 
 cancel.addEventListener('click', () => {
   if (!sessionId) return;
   void run(async () => present(await api('/voice/cancel', { method: 'POST', data: { sessionId }, lang })));
 });
+repeat.addEventListener('click', () => {
+  if (!lastResult) return;
+  void run(async () => {
+    show(lastResult.ui.headline, lastResult.ui.detail, true, 'speaking');
+    await playReply({ text: lastResult.speakText, audio: lastResult.speakAudio, lang });
+  });
+});
 
 const app = await api('/app');
-await setLanguage(app.lang);
-hasAudio = app.stt === 'sarvam';
 demo = app.demo && app.stt === 'mock' && new URLSearchParams(location.search).get('demo') === '1';
-document.body.classList.toggle('demo', demo);
+voiceProvider = app.stt === 'sarvam' ? 'sarvam' : demo && app.browserVoice && BrowserRecognition ? 'browser' : null;
+await setLanguage(app.lang);
 $('rehearsal').hidden = !demo;
+$('speech-mode').hidden = voiceProvider !== 'browser';
 document.body.hidden = false;
+renderControls();

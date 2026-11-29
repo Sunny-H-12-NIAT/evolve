@@ -22,6 +22,7 @@ const env = z.object({
   SPEAKER_THRESHOLD: z.coerce.number().min(-1).max(1).default(0.35),
   TIER1_MAX_RUPEES: integer(500, 1, 5000),
   TIER2_MAX_RUPEES: integer(2000, 1, 5000),
+  POLICY_ESCALATION: z.enum(['true', 'false']).default('false'),
   COOLING_SECONDS: integer(60, 1, 3600),
   STEP_TIMEOUT_SECONDS: integer(30, 1, 3600),
   LOCKOUT_FAILS: integer(3, 1, 50),
@@ -40,5 +41,6 @@ export const config = Object.freeze({
   sarvamApiKey: e.SARVAM_API_KEY, sarvamSttModel: e.SARVAM_STT_MODEL, sarvamTtsModel: e.SARVAM_TTS_MODEL,
   sarvamTtsSpeaker: e.SARVAM_TTS_SPEAKER, tier1MaxPaise: e.TIER1_MAX_RUPEES * 100,
   tier2MaxPaise: e.TIER2_MAX_RUPEES * 100, coolingSeconds: e.DEMO_MODE === 'true' ? 10 : e.COOLING_SECONDS,
+  policyEscalation: e.POLICY_ESCALATION === 'true',
   stepTimeoutSeconds: e.STEP_TIMEOUT_SECONDS, lockoutFails: e.LOCKOUT_FAILS, lockoutMinutes: e.LOCKOUT_MINUTES,
 });

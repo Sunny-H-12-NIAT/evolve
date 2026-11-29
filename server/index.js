@@ -41,7 +41,10 @@ export function createApp({ settings = config, db = openDb(), now = Date.now, fe
   });
   app.get('/api/app', (_req, res) => {
     const lang = db.prepare('SELECT preferred_language FROM wallet WHERE id = 1').pluck().get();
-    res.json({ lang, demo: settings.demoMode, stt: settings.sttProvider });
+    res.json({
+      lang, demo: settings.demoMode, stt: settings.sttProvider,
+      browserVoice: settings.demoMode && settings.sttProvider === 'mock' && settings.speakerVerifyMode !== 'on',
+    });
   });
   app.use('/api', guardianRouter(db, settings, sendError, events, speaker, voice));
   app.use('/api/voice', voiceRouter(settings, sendError, fetchSpeech, speaker, voice));

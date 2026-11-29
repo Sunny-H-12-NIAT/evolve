@@ -6,9 +6,9 @@ import { openDb } from '../db.js';
 import { createApp } from '../index.js';
 import { encodeWav } from '../../public/shared/wav.js';
 
-async function fixture(t, overrides = {}, providers = {}) {
+async function fixture(t, overrides = {}, providers = {}, startTime = Date.now()) {
   const db = openDb(':memory:');
-  let now = Date.now();
+  let now = startTime;
   const settings = { ...config, demoMode: true, sttProvider: 'mock', ttsProvider: 'browser', speakerVerifyMode: 'mock', stepTimeoutSeconds: 30, ...overrides };
   const app = createApp({ db, settings, now: () => now, ...providers });
   const server = app.listen(0, '127.0.0.1');
@@ -131,6 +131,18 @@ test('a late confirmation expires the payment', async t => {
   assert.equal((await turn(answer, start.sessionId)).state, 'CANCELLED');
   assert.equal(db.prepare('SELECT status FROM payments').pluck().get(), 'expired');
   assert.equal(balance(), 300000);
+});
+
+test('settlement refuses a previously confirmed tier if the night policy now requires more checks', async t => {
+  const beforeCutoff = Date.parse('2026-11-29T22:59:58+05:30');
+  const f = await fixture(t, { policyEscalation: true }, {}, beforeCutoff);
+  const start = await f.turn('pay Ramu 100');
+  const answer = f.words(start.sessionId) + ' yes';
+  f.tick(3000);
+  const reply = await f.turn(answer, start.sessionId);
+  assert.equal(reply.state, 'CANCELLED');
+  assert.equal(f.db.prepare('SELECT failure_reason FROM payments').pluck().get(), 'policy_changed');
+  assert.equal(f.balance(), 300000);
 });
 
 test('a guardian identity edit between read-back and confirmation prevents a debit', async t => {

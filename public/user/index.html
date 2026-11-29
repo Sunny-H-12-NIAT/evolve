@@ -3,36 +3,64 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#102a22">
+  <meta name="theme-color" content="#ebe7fa">
   <title></title>
   <link rel="stylesheet" href="/user/styles.css">
   <script type="module" src="/user/app.js"></script>
 </head>
 <body hidden>
-  <main>
-    <button id="speak" class="voice-surface" type="button" data-i18n-label="tap_speak" aria-describedby="voice-detail">
-      <span class="brand-lockup"><strong data-i18n="brand"></strong><span data-i18n="tagline"></span></span>
-      <span class="voice-content">
-        <span class="voice-orbit" aria-hidden="true"><span class="wave"><i></i><i></i><i></i><i></i><i></i></span></span>
-        <span id="voice-heading" class="voice-heading" data-i18n="tap_speak"></span>
-        <span id="voice-detail" class="voice-detail" data-i18n="state_IDLE"></span>
-        <span id="voice-phase" class="voice-phase" data-i18n="speaking" hidden></span>
-      </span>
-      <span class="wallet-chip" data-i18n="mock_wallet"></span>
-    </button>
-    <button id="biometric" class="biometric" type="button" data-i18n="biometric_button" hidden></button>
-    <p id="voice-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
-    <section id="rehearsal" class="rehearsal" hidden>
-      <header><h1 data-i18n="rehearsal"></h1><a href="/guardian/" data-i18n="guardian_nav"></a></header>
-      <p data-i18n="rehearsal_hint"></p>
-      <form id="text-form">
-        <label for="command" class="sr-only" data-i18n="typed_command"></label>
-        <input id="command" name="command" maxlength="600" data-i18n-placeholder="typed_command" autocomplete="off" required>
-        <button id="submit-turn" data-i18n="send_command"></button>
-      </form>
-      <label class="quick-cooling"><input id="quick-cooling" type="checkbox"><span data-i18n="quick_cooling"></span></label>
-      <button id="cancel-turn" type="button" class="cancel" data-i18n="cancel" hidden></button>
-    </section>
-  </main>
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="/user/"><i aria-hidden="true"><b></b><b></b><b></b></i><span data-i18n="brand"></span></a>
+      <nav class="topnav" data-i18n-label="brand">
+        <span class="wallet-chip"><i aria-hidden="true"></i><span data-i18n="mock_wallet"></span></span>
+        <a class="guardian-link" href="/guardian/"><span data-i18n="guardian_nav"></span><b aria-hidden="true">↗</b></a>
+      </nav>
+    </header>
+    <main class="layout">
+      <section id="voice-card" class="voice-card" data-mode="idle">
+        <div class="voice-top">
+          <span class="screen-label" data-i18n="owner_nav"></span>
+          <span class="mic-status"><i aria-hidden="true"></i><span id="mic-status" data-i18n="mic_off"></span></span>
+        </div>
+        <button id="speak" class="orb-button" type="button" aria-describedby="voice-detail">
+          <span class="orbit orbit-one" aria-hidden="true"></span><span class="orbit orbit-two" aria-hidden="true"></span>
+          <span class="ambient" aria-hidden="true"></span>
+          <canvas id="voice-orb" width="340" height="320" aria-hidden="true"></canvas>
+        </button>
+        <div class="voice-copy">
+          <p id="voice-phase" class="voice-phase" data-i18n="speaking" hidden></p>
+          <h1 id="voice-heading" data-i18n="tap_speak"></h1>
+          <p id="voice-detail" data-i18n="voice_intro"></p>
+        </div>
+        <div class="voice-actions">
+          <button id="mic-control" class="mic-control" type="button"><i class="mic-icon" aria-hidden="true"></i><span id="mic-label"></span></button>
+          <button id="repeat-turn" class="repeat-control" type="button" data-i18n-label="repeat_reply" disabled><span aria-hidden="true">↻</span></button>
+          <button id="cancel-turn" type="button" class="cancel" data-i18n="cancel" hidden></button>
+        </div>
+        <p id="speech-mode" class="speech-mode" hidden></p>
+      </section>
+      <button id="biometric" class="biometric" type="button" data-i18n="biometric_button" hidden></button>
+      <p id="voice-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+      <aside id="rehearsal" class="workspace" hidden>
+        <div class="workspace-head"><span class="workspace-icon" aria-hidden="true">✧</span><h2 data-i18n="try_commands"></h2></div>
+        <p class="workspace-note" data-i18n="command_intro"></p>
+        <div id="command-chips" class="command-grid">
+          <button type="button" data-command="example_balance"><span class="command-icon" aria-hidden="true">₹</span><span data-i18n="command_balance"></span></button>
+          <button type="button" data-command="example_payment"><span class="command-icon" aria-hidden="true">↗</span><span data-i18n="command_payment"></span></button>
+          <button type="button" data-command="example_history"><span class="command-icon" aria-hidden="true">↶</span><span data-i18n="command_history"></span></button>
+          <button type="button" data-command="example_help"><span class="command-icon" aria-hidden="true">?</span><span data-i18n="command_help"></span></button>
+        </div>
+        <form id="text-form">
+          <label for="command" data-i18n="typed_command"></label>
+          <div class="composer">
+            <input id="command" name="command" maxlength="600" data-i18n-placeholder="command_placeholder" autocomplete="off" required>
+            <button id="submit-turn" type="submit" data-i18n-label="send_command"><span aria-hidden="true">↑</span></button>
+          </div>
+        </form>
+        <label class="quick-cooling"><input id="quick-cooling" type="checkbox"><span data-i18n="quick_cooling"></span></label>
+      </aside>
+    </main>
+  </div>
 </body>
 </html>

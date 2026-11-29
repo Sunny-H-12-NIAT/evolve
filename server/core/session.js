@@ -4,10 +4,9 @@ import { matchesChallenge, newChallenge } from './challenge.js';
 import { locale, translate } from './i18n.js';
 import { matchesPhrase } from './lexicon.js';
 import { choosePayee, resolvePayee } from './parser.js';
-import { evaluate } from './policy.js';
 import { checkSpeaker } from './speaker-gate.js';
 import { parseIntent } from '../adapters/llm/index.js';
-import { dailyTotal, executePayment, payees, setFrozen, walletRow } from '../routes/wallet.js';
+import { executePayment, payees, paymentPolicy, setFrozen, walletRow } from '../routes/wallet.js';
 
 const waitingStates = new Set(['DISAMBIGUATING', 'CONFIRMING', 'AWAITING_BIOMETRIC', 'AWAITING_GUARDIAN', 'COOLING']);
 const terminalStatuses = "'executed', 'cancelled', 'denied', 'expired'";
@@ -69,7 +68,7 @@ export function createSessionEngine(db, settings, events, clock = Date.now) {
     const now = clock();
     const amountPaise = amountRupees * 100;
     const wallet = walletRow(db);
-    const decision = evaluate({ amountPaise, payee, wallet, dailyTotalPaiseTodayIST: dailyTotal(db, now) });
+    const decision = paymentPolicy(db, amountPaise, payee, wallet, now, settings.policyEscalation);
     if (!decision.allowed) return finish(session, transcript, 'denied', decision.denyReason);
 
     const name = payee?.display_name ?? unknownName;
@@ -118,7 +117,7 @@ export function createSessionEngine(db, settings, events, clock = Date.now) {
   }
 
   function settlePayment(session, transcript, emitted) {
-    const result = executePayment(db, session.payment_id, clock(), session.context.mockId);
+    const result = executePayment(db, session.payment_id, clock(), session.context.mockId, settings.policyEscalation);
     if (result.status !== 'executed') {
       session.challenge = null;
       session.context = {};

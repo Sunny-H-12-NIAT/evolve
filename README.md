@@ -15,6 +15,7 @@ npm.cmd start
 Open http://localhost:3000/guardian/ and sign in with the demo PIN `1234`.
 Open http://localhost:3000/user/?demo=1 to rehearse without a microphone.
 The demo starts in English. A guardian can choose Hindi or Telugu under Spending limits. The voice session can also use the language it detects in an utterance.
+In supported browsers, the demo can take voice commands through the browser’s speech service without a Sarvam key. Press **Start listening** to arm it. It pauses while Evolve replies and stops when you press **Stop listening**, press Escape, or leave the tab. The text box is available if the browser speech service cannot connect.
 The health check is at http://localhost:3000/api/health. Run `npm.cmd test` to check the project. On macOS or Linux, use `npm` without the `.cmd` suffix.
 
 Real UPI deployment would need a licensed wallet or bank partner.
@@ -66,5 +67,20 @@ In the Node terminal, set `STT_PROVIDER=sarvam` and `SPEAKER_VERIFY_MODE=on` in 
 | `LLM_PROVIDER` | Use `rules` for the built-in intent parser. |
 | `SPEAKER_URL`, `SPEAKER_VERIFY_MODE`, `SPEAKER_THRESHOLD` | Local speaker service, verification mode (`off`, always-accept `mock`, or `on`), and cosine similarity threshold. |
 | `TIER1_MAX_RUPEES`, `TIER2_MAX_RUPEES` | Initial thresholds for a new wallet. The demo seed uses fixed thresholds. |
+| `POLICY_ESCALATION` | Optional, off by default. Bump a payment by one tier between 23:00 and 05:00 IST or when it exceeds three times the average of the last ten completed payments. |
 | `COOLING_SECONDS`, `STEP_TIMEOUT_SECONDS` | Guardian cooling window and voice step timeout. |
 | `LOCKOUT_FAILS`, `LOCKOUT_MINUTES` | Number of consecutive failures within ten minutes and duration of the wallet-wide lockout. |
+
+## Needle 3 automation demo
+
+Needle 3 is an optional local extraction demo using the official [Cactus Compute model](https://huggingface.co/Cactus-Compute/needle3). It receives the supplied transcript and prints a proposed recipient and amount. Wallet balances, approvals, and payment execution remain outside the model.
+
+```powershell
+New-Item -ItemType Directory -Path models/needle3 -Force
+Invoke-WebRequest 'https://huggingface.co/Cactus-Compute/needle3/resolve/c95d25b4efa1e9601e785d92438e4ade0dbddbf8/needle3.cact' -OutFile models/needle3/needle3.cact
+Get-FileHash models/needle3/needle3.cact -Algorithm SHA256
+py -3.11 -m pip install --target models/needle3/python cactus-compute==4.2.0
+py -3.11 scripts/needle_demo.py "Pay Ramu 100 rupees."
+```
+
+The expected hash is `c9d915eca282ed42d1a09b143b592adb4cc6744ffe2d294adf5cfc5548170c38`. The first run may download the platform runtime. Later runs use the local cache.
