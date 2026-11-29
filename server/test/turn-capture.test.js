@@ -32,3 +32,15 @@ test('ongoing speech is capped at eight seconds', () => {
   assert.equal(turn.push(frame(9, .2)), true);
   assert.equal(turn.finish().length, rate * 8);
 });
+
+test('capture reports voice onset once and ignores short isolated clicks', () => {
+  let starts = 0;
+  const turn = createTurnCapture(rate, () => starts++);
+  turn.push(frame(.04, .8));
+  turn.push(frame(.2));
+  assert.equal(starts, 0);
+  turn.push(frame(.08, .12));
+  turn.push(frame(.4));
+  turn.push(frame(.1, .12));
+  assert.equal(starts, 1);
+});

@@ -2,12 +2,13 @@ import { locale } from './ui.js';
 
 export const BrowserRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
-export function recognizeInBrowser(lang, signal) {
+export function recognizeInBrowser(lang, signal, onSpeechStart) {
   if (signal.aborted) return Promise.resolve(null);
   return new Promise((resolve, reject) => {
     const recognition = new BrowserRecognition();
     let transcript = '';
     let settled = false;
+    let heardSpeech = false;
     recognition.lang = locale[lang] || locale.en;
     recognition.continuous = false;
     recognition.interimResults = false;
@@ -28,11 +29,20 @@ export function recognizeInBrowser(lang, signal) {
     }
 
     const stop = () => stopCapture();
+    function reportSpeechStart() {
+      if (heardSpeech || settled) return;
+      heardSpeech = true;
+      onSpeechStart?.();
+    }
+
     const deadline = setTimeout(stop, 10_000);
     signal.addEventListener('abort', stop, { once: true });
+    recognition.onspeechstart = reportSpeechStart;
     recognition.onresult = event => {
       for (let index = event.resultIndex; index < event.results.length; index++) {
-        if (event.results[index].isFinal) transcript += ' ' + event.results[index][0].transcript;
+        if (!event.results[index].isFinal) continue;
+        reportSpeechStart();
+        transcript += ' ' + event.results[index][0].transcript;
       }
     };
     recognition.onend = () => finish();

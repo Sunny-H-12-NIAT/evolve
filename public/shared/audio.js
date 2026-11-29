@@ -15,9 +15,9 @@ async function resample(context, samples) {
   return encodeWav(rendered.getChannelData(0));
 }
 
-function capture(context, source, signal) {
+function capture(context, source, signal, onSpeechStart) {
   if (signal?.aborted) return Promise.resolve(null);
-  const turn = createTurnCapture(context.sampleRate);
+  const turn = createTurnCapture(context.sampleRate, onSpeechStart);
   const recorder = new AudioWorkletNode(context, 'evolve-capture', { channelCount: 1, channelCountMode: 'explicit' });
   const muted = context.createGain();
   muted.gain.value = 0;
@@ -65,10 +65,10 @@ export async function openMicrophone() {
     await context.audioWorklet.addModule('/shared/pcm-worklet.js');
     const source = context.createMediaStreamSource(stream);
     return {
-      async record(signal) {
+      async record(signal, onSpeechStart) {
         for (const track of tracks) track.enabled = true;
         try {
-          return await capture(context, source, signal);
+          return await capture(context, source, signal, onSpeechStart);
         } finally {
           for (const track of tracks) track.enabled = false;
         }

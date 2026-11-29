@@ -6,7 +6,7 @@ const preRollSeconds = .18;
 const tailSeconds = .24;
 const voiceThreshold = .014;
 
-export function createTurnCapture(rate) {
+export function createTurnCapture(rate, onSpeechStart) {
   const limit = Math.floor(rate * maxTurnSeconds);
   const preRoll = Math.round(rate * preRollSeconds);
   const tail = Math.round(rate * tailSeconds);
@@ -28,7 +28,10 @@ export function createTurnCapture(rate) {
       if (Math.sqrt(energy / frame.length) >= voiceThreshold) {
         voicedFrom ??= start;
         if (voiceStart !== null || length - voicedFrom >= rate * minimumVoiceSeconds) {
-          voiceStart ??= voicedFrom;
+          if (voiceStart === null) {
+            voiceStart = voicedFrom;
+            onSpeechStart?.();
+          }
           voiceEnd = length;
         }
       } else {

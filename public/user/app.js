@@ -1,6 +1,7 @@
 import { api, localize } from '/shared/ui.js';
 import { openMicrophone } from '/shared/audio.js';
 import { BrowserRecognition, recognizeInBrowser } from '/shared/browser-recognition.js';
+import { captureWithStatus } from '/shared/capture-with-status.js';
 import { speak } from '/shared/tts.js';
 import { vibrate } from '/shared/vibrate.js';
 import { createOrb } from './orb.js';
@@ -147,29 +148,16 @@ function untilPoll(signal) {
 async function waitForDecision(previousState, signal) {
   while (!signal.aborted) {
     await untilPoll(signal);
-    if (signal.aborted) return {};
+    if (signal.aborted) return;
     const result = await voiceStatus(previousState, signal);
-    if (result.state !== previousState) return { result };
+    if (result.state !== previousState) return result;
   }
-  return {};
 }
 
 async function captureNext(record, sessionSignal) {
-  if (!pendingStates.includes(voiceState)) return { input: await record(sessionSignal) };
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  sessionSignal.addEventListener('abort', abort, { once: true });
-  const recording = record(controller.signal);
-  try {
-    return await Promise.race([recording.then(value => ({ input: value })), waitForDecision(voiceState, controller.signal)]);
-  } catch (error) {
-    if (!sessionSignal.aborted) throw error;
-    return {};
-  } finally {
-    abort();
-    sessionSignal.removeEventListener('abort', abort);
-    await recording.catch(() => {});
-  }
+  const previousState = voiceState;
+  if (!pendingStates.includes(previousState)) return { input: await record(sessionSignal) };
+  return captureWithStatus(record, signal => waitForDecision(previousState, signal), sessionSignal, previousState);
 }
 
 function canCapture() {
@@ -200,9 +188,7 @@ async function listen(record, field, playAudio, signal) {
     }
     const captured = await captureNext(record, signal);
     if (signal.aborted) return;
-    if (captured.result) {
-      await present(captured.result, playAudio);
-    } else if (captured.input) {
+    if (captured.input) {
       show(t('working'), t('working_detail'), false, 'processing');
       try {
         const result = await sendTurn(field, captured.input);
@@ -211,6 +197,8 @@ async function listen(record, field, playAudio, signal) {
         if (error.error !== 'could_not_hear') throw error;
         await report(error.speakText || t('could_not_hear'));
       }
+    } else if (captured.result) {
+      await present(captured.result, playAudio);
     }
   }
 }
@@ -218,7 +206,7 @@ async function listen(record, field, playAudio, signal) {
 async function useVoice(signal, afterOpen) {
   if (voiceProvider === 'browser') {
     if (afterOpen) await afterOpen();
-    await listen(captureSignal => recognizeInBrowser(lang, captureSignal), 'text', undefined, signal);
+    await listen((captureSignal, onSpeechStart) => recognizeInBrowser(lang, captureSignal, onSpeechStart), 'text', undefined, signal);
     return;
   }
   if (!canCapture()) {

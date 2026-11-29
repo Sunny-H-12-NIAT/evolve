@@ -23,6 +23,15 @@ test('a finalized browser transcript is returned once the mic closes', async () 
   assert.equal(await recording, 'check balance');
 });
 
+test('browser recognition reports speech onset before the final transcript', async () => {
+  let heardSpeech = false;
+  const recording = recognizeInBrowser('en', new AbortController().signal, () => { heardSpeech = true; });
+  instance.onspeechstart();
+  assert.equal(heardSpeech, true);
+  instance.onend();
+  await recording;
+});
+
 test('stopping the mic drops a pending transcript and aborts browser capture', async () => {
   const controller = new AbortController();
   const recording = recognizeInBrowser('en', controller.signal);
