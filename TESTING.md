@@ -21,6 +21,8 @@ For the approval flow, type `pay Suresh 300`, answer the read-back challenge, an
 
 For a quick voice rehearsal without a Sarvam key, use **Start listening** on the demo page in a browser with speech recognition. Verify that the orb changes shape when listening, processing, and speaking. The mic should stay armed through a quiet turn, pause during the reply, and show **Mic off** when you press Escape. Try the typed commands if browser speech is unavailable.
 
+During a voice payment that requires the mock biometric button, verify that the indicator shows **Mic paused**. Finish the step and wait for the reply to end. The mic should resume. If you press Escape while the button is visible, completing the step should leave the mic off.
+
 1. Configure Sarvam as described in the README. Open the owner page on localhost or HTTPS. Open the guardian page on a second device or in a separate window. Leaving the owner tab stops its microphone.
 2. Tap once, allow access to the microphone, and say “Nikhil ki 100 rupees kottu”. Pause to end the turn.
 3. After the choice prompt, say “Reddy”. After the read-back, say both challenge words, then “yes” or the confirmation word in the read-back. Listen for the receipt and verify the updated balance on the guardian page.

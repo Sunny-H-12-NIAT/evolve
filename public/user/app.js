@@ -1,9 +1,9 @@
-import { api, localize } from '/shared/ui.js';
-import { openMicrophone } from '/shared/audio.js';
-import { BrowserRecognition, recognizeInBrowser } from '/shared/browser-recognition.js';
-import { captureWithStatus } from '/shared/capture-with-status.js';
-import { speak } from '/shared/tts.js';
-import { vibrate } from '/shared/vibrate.js';
+import { api, localize } from '../shared/ui.js';
+import { openMicrophone } from '../shared/audio.js';
+import { BrowserRecognition, recognizeInBrowser } from '../shared/browser-recognition.js';
+import { captureWithStatus } from '../shared/capture-with-status.js';
+import { speak } from '../shared/tts.js';
+import { vibrate } from '../shared/vibrate.js';
 import { createOrb } from './orb.js';
 
 const $ = id => document.getElementById(id);
@@ -30,6 +30,7 @@ let lastResult;
 let statusTimer;
 let turnNumber = 0;
 let voiceController;
+let resumeAfterBiometric = false;
 let mode = 'idle';
 
 async function setLanguage(next) {
@@ -43,8 +44,12 @@ async function setLanguage(next) {
   $('speech-mode').textContent = t('browser_voice_note');
 }
 
+function micIsArmed() {
+  return resumeAfterBiometric || (!!voiceController && !voiceController.signal.aborted);
+}
+
 function renderControls() {
-  const armed = !!voiceController && !voiceController.signal.aborted;
+  const armed = micIsArmed();
   surface.disabled = micControl.disabled = busy && !armed;
   surface.setAttribute('aria-pressed', String(armed));
   micControl.setAttribute('aria-pressed', String(armed));
@@ -86,6 +91,7 @@ async function present(result, playAudio) {
   const repeating = passiveStates.includes(result.state) && result.state === voiceState && lastResult?.speakText === result.speakText;
   sessionId = result.sessionId;
   voiceState = result.state;
+  if (voiceState !== 'AWAITING_BIOMETRIC') resumeAfterBiometric = false;
   lastResult = result;
   await setLanguage(result.lang);
   show(result.ui.headline, result.ui.detail, !repeating, repeating ? 'idle' : 'speaking');
@@ -166,8 +172,9 @@ function canCapture() {
 }
 
 function stopListening() {
-  if (!voiceController || voiceController.signal.aborted) return;
-  voiceController.abort();
+  if (!micIsArmed()) return;
+  resumeAfterBiometric = false;
+  voiceController?.abort();
   if (mode === 'listening' || mode === 'opening') restoreScreen();
   else renderControls();
   $('voice-live').textContent = t('mic_off');
@@ -251,12 +258,14 @@ async function run(action) {
 function startVoice(afterOpen) {
   if (busy) return;
   const controller = new AbortController();
+  resumeAfterBiometric = false;
   voiceController = controller;
   if (voiceState === 'LOCKED') voiceState = 'IDLE';
   void run(async () => {
     setMode('opening');
     try {
       await useVoice(controller.signal, afterOpen);
+      resumeAfterBiometric = !controller.signal.aborted && voiceState === 'AWAITING_BIOMETRIC';
       if (mode === 'listening' || mode === 'opening') restoreScreen();
     } catch (error) {
       if (voiceProvider === 'browser' && ['not-allowed', 'service-not-allowed', 'network', 'audio-capture'].includes(error.message)) {
@@ -272,7 +281,7 @@ function startVoice(afterOpen) {
 }
 
 function toggleMic() {
-  if (voiceController && !voiceController.signal.aborted) return stopListening();
+  if (micIsArmed()) return stopListening();
   if (busy) return;
   if (voiceProvider && biometric.hidden) return startVoice();
   if (!biometric.hidden) return biometric.focus();
@@ -315,7 +324,7 @@ biometric.addEventListener('click', () => {
     const result = await api('/voice/biometric-mock', { method: 'POST', data: { sessionId }, lang });
     await present(result, playAudio);
   };
-  if (voiceProvider === 'sarvam') startVoice(submit);
+  if (resumeAfterBiometric) startVoice(submit);
   else void run(() => submit());
 });
 
