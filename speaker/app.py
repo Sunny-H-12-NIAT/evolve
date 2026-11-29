@@ -107,7 +107,7 @@ class SpeakerService:
 
 
 @asynccontextmanager
-async def lifespan(app):
+async def lifespan(app, voiceprint=VOICEPRINT):
     if not all((MODEL_DIR / filename).is_file() for filename in FILES):
         raise RuntimeError("Download the speaker model with python -m speaker.download_model")
     torch.set_num_threads(2)
@@ -116,7 +116,7 @@ async def lifespan(app):
         overrides={"pretrained_path": str(MODEL_DIR)},
         run_opts={"device": "cpu"},
     )
-    app.state.speaker = SpeakerService(model)
+    app.state.speaker = SpeakerService(model, voiceprint=voiceprint)
     yield
 
 

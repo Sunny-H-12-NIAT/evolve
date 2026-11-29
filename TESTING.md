@@ -2,6 +2,12 @@
 
 Run `npm test` from the project folder. In PowerShell on Windows, use `npm.cmd test`.
 
+## Automated full rehearsal
+
+After installing the Python speaker service and downloading its model as described in the README, run `npm.cmd run test:rehearsal` on Windows or `npm run test:rehearsal` on macOS or Linux. If your Python virtual environment lives outside `.venv`, set `EVOLVE_REHEARSAL_PYTHON` to its Python executable.
+
+The rehearsal uses the real speaker model, a temporary wallet, and the model publisher’s public audio fixtures. It checks enrollment, the challenge, rejection of a second speaker, guardian approval and cooling, and the emergency freeze alert. The first run fetches the two public fixtures. Sarvam recognition and synthesis use fixed responses, so this command does not test a physical microphone, live speech services, or the 90-second timing.
+
 ## Rehearse with text
 
 1. Sign in at http://localhost:3000/guardian/ with PIN `1234`. Reset the demo if necessary and confirm the starting balance is ₹3,000.
