@@ -9,6 +9,7 @@ import { parseIntent } from '../adapters/llm/index.js';
 import { executePayment, payees, paymentPolicy, setFrozen, walletRow } from '../routes/wallet.js';
 
 const waitingStates = new Set(['DISAMBIGUATING', 'CONFIRMING', 'AWAITING_BIOMETRIC', 'AWAITING_GUARDIAN', 'COOLING']);
+const confirmedStates = new Set(['AWAITING_BIOMETRIC', 'AWAITING_GUARDIAN', 'COOLING']);
 const terminalStatuses = "'executed', 'cancelled', 'denied', 'expired'";
 
 function number(lang, value) {
@@ -96,7 +97,7 @@ export function createSessionEngine(db, settings, events, clock = Date.now) {
     return reply(session, transcript, 'DISAMBIGUATING', 'ask_payee', { options: list }, true);
   }
 
-  function confirm(session, transcript, emitted) {
+  function confirm(session, transcript, emitted, verification) {
     if (!matchesChallenge(transcript, session.challenge)) {
       audit(db, 'owner', 'challenge_failed', { id: session.payment_id }, clock());
       if (session.challenge.retries) return finish(session, transcript, 'cancelled', 'challenge_failed');
@@ -105,7 +106,9 @@ export function createSessionEngine(db, settings, events, clock = Date.now) {
       audit(db, 'system', 'payment_challenge', { id: session.payment_id, retry: true }, clock());
       return readback(session, transcript, 'readback_retry');
     }
-    audit(db, 'owner', 'payment_confirmed', { id: session.payment_id }, clock());
+    const speakerConfirmed = settings.speakerVerifyMode === 'on' && verification === 'accepted';
+    session.context.speakerConfirmed = speakerConfirmed;
+    audit(db, 'owner', 'payment_confirmed', { id: session.payment_id, speakerConfirmed }, clock());
     if (session.context.tier !== 1) {
       const now = clock();
       db.prepare("UPDATE payments SET status = 'awaiting_biometric', updated_at = ? WHERE id = ?").run(now, session.payment_id);
@@ -132,8 +135,12 @@ export function createSessionEngine(db, settings, events, clock = Date.now) {
     }, true);
   }
 
-  function advanceIfDue(session, transcript, emitted) {
-    if (!waitingStates.has(session.state) || clock() < session.step_expires_at) return null;
+  function advancePending(session, transcript, emitted) {
+    if (!waitingStates.has(session.state)) return null;
+    if (settings.speakerVerifyMode === 'on' && confirmedStates.has(session.state) && session.context.speakerConfirmed !== true) {
+      return finish(session, transcript, 'denied', 'voice_check_required', 'voice_check_required', emitted);
+    }
+    if (clock() < session.step_expires_at) return null;
     if (session.state === 'COOLING') return settlePayment(session, transcript, emitted);
     return finish(session, transcript, 'expired', 'step_timeout', 'step_timeout', emitted);
   }
@@ -152,7 +159,7 @@ export function createSessionEngine(db, settings, events, clock = Date.now) {
 
     const isWaiting = waitingStates.has(session.state);
     if (isWaiting && session.state !== 'COOLING' && now >= session.step_expires_at) {
-      return advanceIfDue(session, transcript, emitted);
+      return advancePending(session, transcript, emitted);
     }
     if (isWaiting && matchesPhrase(transcript, 'cancel', true)) {
       return finish(session, transcript, 'cancelled', 'payment_cancelled', 'payment_cancelled', emitted);
@@ -190,10 +197,10 @@ export function createSessionEngine(db, settings, events, clock = Date.now) {
     }
 
     if (isWaiting) {
-      const advanced = advanceIfDue(session, transcript, emitted);
+      const advanced = advancePending(session, transcript, emitted);
       if (advanced) return advanced;
       if (matchesPhrase(transcript, 'repeat')) return response(session, transcript, session.last);
-      if (session.state === 'CONFIRMING') return confirm(session, transcript, emitted);
+      if (session.state === 'CONFIRMING') return confirm(session, transcript, emitted, verification);
       if (session.state !== 'DISAMBIGUATING') return response(session, transcript, session.last);
       const candidates = session.context.candidates;
       const choice = choosePayee(transcript, candidates);
@@ -245,13 +252,13 @@ export function createSessionEngine(db, settings, events, clock = Date.now) {
   const status = db.transaction((sessionId, emitted) => {
     const session = readSession(db, sessionId);
     if (!session) return null;
-    return advanceIfDue(session, '', emitted) ?? response(session, '', session.last ?? { key: 'tap_speak' });
+    return advancePending(session, '', emitted) ?? response(session, '', session.last ?? { key: 'tap_speak' });
   });
 
   const biometric = db.transaction((sessionId, emitted) => {
     const session = readSession(db, sessionId);
     if (session?.state !== 'AWAITING_BIOMETRIC') return null;
-    const advanced = advanceIfDue(session, '', emitted);
+    const advanced = advancePending(session, '', emitted);
     if (advanced) return advanced;
     const now = clock();
     const wallet = walletRow(db);
@@ -279,7 +286,7 @@ export function createSessionEngine(db, settings, events, clock = Date.now) {
     `).get(id);
     if (!pending) return false;
     const session = readSession(db, pending.sessionId);
-    if (advanceIfDue(session, '', emitted)) return false;
+    if (advancePending(session, '', emitted)) return false;
 
     const status = decision === 'approve' ? 'approved' : 'denied';
     db.prepare('UPDATE approvals SET status = ?, decided_at = ? WHERE id = ?').run(status, now, id);
@@ -302,7 +309,7 @@ export function createSessionEngine(db, settings, events, clock = Date.now) {
       ('DISAMBIGUATING','CONFIRMING','AWAITING_BIOMETRIC','AWAITING_GUARDIAN','COOLING')
       ORDER BY step_expires_at, id
     `).all(clock());
-    for (const { id } of rows) advanceIfDue(readSession(db, id), '', emitted);
+    for (const { id } of rows) advancePending(readSession(db, id), '', emitted);
   });
 
   function commit(transaction, ...args) {

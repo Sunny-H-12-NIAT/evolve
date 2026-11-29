@@ -55,6 +55,8 @@ py -3.11 -m venv .venv
 
 In the Node terminal, set `STT_PROVIDER=sarvam` and `SPEAKER_VERIFY_MODE=on` in `.env`, supply the Sarvam key, and restart Node. Sign in as the guardian, then open http://localhost:3000/enroll/. Complete the prompts before trying a payment on the owner page. Pending recordings are represented by embeddings in memory. The completed voiceprint stays in `speaker/voiceprints/`. Keep the Python service on loopback.
 
+When turning speaker verification on, start any payment already confirmed only in mock mode again. A fresh spoken confirmation must pass the live speaker check.
+
 ## Configuration
 
 | Variable | Purpose |

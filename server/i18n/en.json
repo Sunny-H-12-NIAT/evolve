@@ -92,6 +92,7 @@
   "nothing_pending": "There is no payment to cancel.",
   "nothing_to_repeat": "There is nothing to repeat yet. Say help for options.",
   "voice_verification_unavailable": "Voice verification is unavailable. I cannot make a payment right now.",
+  "voice_check_required": "Please start this payment again so I can check your voice.",
   "guardian_step_unavailable": "Guardian approval is not available in this demo yet. I stopped the payment.",
   "biometric_step_unavailable": "The mock biometric step is not available in this demo yet. I stopped the payment.",
   "could_not_hear": "I could not hear that. Please try again.",

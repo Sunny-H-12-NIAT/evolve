@@ -4,6 +4,8 @@ import test from 'node:test';
 import { config } from '../config.js';
 import { openDb } from '../db.js';
 import { createApp } from '../index.js';
+import { createSessionEngine } from '../core/session.js';
+import { createEvents } from '../routes/events.js';
 import { encodeWav } from '../../public/shared/wav.js';
 
 async function fixture(t, overrides = {}, providers = {}, startTime = Date.now()) {
@@ -211,6 +213,34 @@ test('tier two cannot bypass the challenge and executes only after mock biometri
   assert.equal((await (await mock()).json()).state, 'DONE');
   assert.equal((await mock()).status, 409);
   assert.equal(f.balance(), 240000);
+});
+
+test('switching to live voice verification stops a payment confirmed in mock mode at the biometric step', async t => {
+  const startTime = Date.parse('2026-11-29T12:00:00+05:30');
+  const f = await fixture(t, {}, {}, startTime);
+  const pending = await confirmPayment(f, 'pay Ramu 600');
+  assert.equal(pending.state, 'AWAITING_BIOMETRIC');
+
+  const live = createSessionEngine(f.db, { ...config, speakerVerifyMode: 'on' }, createEvents(), () => startTime + 100);
+  const result = live.biometric(pending.sessionId);
+  assert.equal(result.state, 'CANCELLED');
+  assert.match(result.speakText, /start.+again.+check your voice/i);
+  assert.equal(f.balance(), 300000);
+});
+
+test('switching to live voice verification stops mock-confirmed approvals and cooling', async t => {
+  const startTime = Date.parse('2026-11-29T12:00:00+05:30');
+  const f = await fixture(t, { coolingSeconds: 10 }, {}, startTime);
+  const inCooling = await guardianFlow(f, 'pay Suresh 300');
+  assert.equal((await inCooling.decide('approve')).status, 200);
+  const needsApproval = await guardianFlow(f, 'pay Suresh 300');
+  const live = createSessionEngine(f.db, { ...config, speakerVerifyMode: 'on' }, createEvents(), () => startTime + 10_000);
+  assert.equal(live.approve(needsApproval.approval.id, 'approve'), false);
+  live.sweep();
+  assert.equal(live.status(inCooling.sessionId).state, 'CANCELLED');
+  assert.equal(live.status(needsApproval.sessionId).state, 'CANCELLED');
+  assert.equal(f.balance(), 300000);
+  assert.equal(f.db.prepare("SELECT count(*) FROM ledger WHERE type = 'debit'").pluck().get(), 0);
 });
 
 test('a new payee requires guardian approval, and cooling settles once without a client poll', async t => {
